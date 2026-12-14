@@ -218,10 +218,104 @@ def diem_ung_vien(kq):
         if c['nhom'] == 'bo_sot': p += int(re.match(r'\d+', c['giai_thich']).group(0))
     return round(p, 2)
 
+# ---------- viết tiếp sau khi cắt lặp (S1b)
+MAX_TOKEN_VIET_TIEP = 600
+_RE_NOI_NHAN = re.compile(r'^\s*N[ơo]i\s+nh[ậa]n\s*:', re.M)
+_RE_LUU_VT = re.compile(r'L[ưu]u\s*:\s*VT')
+_RE_DIEU = re.compile(r'^\s*Điều\s+(\d+)\.', re.M)
+_RE_RAO_TIEP = re.compile(r'^\s*---\s*(?:ĐOẠN ĐÃ CÓ|HẾT ĐOẠN ĐÃ CÓ)\s*---\s*$', re.M)
+
+
+def _co_noi_nhan(van_ban):
+    return bool(_RE_NOI_NHAN.search(van_ban or ''))
+
+
+def _thieu_phan_cuoi(van_ban, kiem_luu=False):
+    if not _co_noi_nhan(van_ban):
+        return True
+    return kiem_luu and not _RE_LUU_VT.search(van_ban or '')
+
+
+def de_viet_tiep(cb, da_co):
+    """Dựng lời nhắc viết tiếp phần đuôi còn thiếu sau khi bộ chặn lặp cắt giữa bài."""
+    loai, co_quan, so_ky_hieu, ngay, trich_yeu = cb['truong']
+    y, m, d = ngay.split('-')
+    can_viet = []
+    if not _co_noi_nhan(da_co):
+        if loai == 'Quyết định (cá biệt)':
+            dieu = [int(x.group(1)) for x in _RE_DIEU.finditer(da_co)]
+            if not dieu or 'QUYẾT ĐỊNH:' not in da_co:
+                can_viet.append('phần "QUYẾT ĐỊNH:" cùng các Điều còn thiếu (nội dung quyết định, hiệu lực thi hành, trách nhiệm thi hành)')
+            else:
+                can_viet.append(f'các Điều còn thiếu từ Điều {max(dieu) + 1}. trở đi (như hiệu lực thi hành, trách nhiệm thi hành) nếu chưa đủ')
+        else:
+            can_viet.append('phần nội dung còn thiếu nối ngay sau chỗ dừng (hoàn thiện nốt câu nếu đang dở)')
+        if not re.search(r'\.\s*/\s*\.', da_co):
+            can_viet.append('dấu kết thúc "./." ở cuối phần nội dung')
+        can_viet.append(f'mục "Nơi nhận:" (có "- Lưu: VT.") và khối chức danh, chữ ký người có thẩm quyền của {co_quan}')
+    else:
+        can_viet.append(f'phần còn lại của mục "Nơi nhận:" (có "- Lưu: VT.") và khối chức danh, chữ ký người có thẩm quyền của {co_quan}')
+    u = (
+        f'Văn bản loại "{loai}" (Cơ quan ban hành: {co_quan}; Số, ký hiệu: {so_ky_hieu}; '
+        f'Ngày ban hành: ngày {d} tháng {m if int(m) < 3 else int(m)} năm {y}; '
+        f'Trích yếu: {trich_yeu}) đã soạn được đoạn dưới đây nhưng phải dừng vì xuất hiện khối lặp:\n\n'
+        f'--- ĐOẠN ĐÃ CÓ ---\n{da_co.rstrip()}\n--- HẾT ĐOẠN ĐÃ CÓ ---\n\n'
+    )
+    if cb.get('y_chi_dao'):
+        u += f'Ý chỉ đạo cần bảo đảm đủ:\n{cb["y_chi_dao"]}\n\n'
+    u += (
+        f'Hãy CHỈ viết tiếp phần còn thiếu nối ngay sau đoạn đã có, gồm: {"; ".join(can_viet)}.\n'
+        f'KHÔNG viết lại Quốc hiệu, phần đầu văn bản hay lặp lại bất kỳ câu, căn cứ, điều khoản nào đã có ở trên. Chỉ trả về phần viết tiếp.'
+    )
+    return u
+
+
+def _bo_trung_dau(da_co, phan_tiep):
+    """Bỏ rào phân cách hoặc các dòng đầu của phần viết tiếp lặp lại nguyên vẹn dòng cuối của đoạn đã có."""
+    s = (phan_tiep or '').strip('\r\n')
+    if '--- HẾT ĐOẠN ĐÃ CÓ ---' in s:
+        s = s.split('--- HẾT ĐOẠN ĐÃ CÓ ---', 1)[1].lstrip('\r\n')
+    s = _RE_RAO_TIEP.sub('', s).lstrip('\r\n')
+    if not s.strip():
+        return ''
+    cuoi = [chan_lap._chuan_dong(ln) for ln in da_co.splitlines() if chan_lap._chuan_dong(ln)][-6:]
+    dong_tiep = s.splitlines(keepends=True)
+    co_chu = [(i, chan_lap._chuan_dong(ln)) for i, ln in enumerate(dong_tiep) if chan_lap._chuan_dong(ln)]
+    toi_da = min(len(cuoi), len(co_chu))
+    for k in range(toi_da, 0, -1):
+        if cuoi[-k:] == [x[1] for x in co_chu[:k]]:
+            cat_den = co_chu[k - 1][0] + 1
+            return ''.join(dong_tiep[cat_den:]).lstrip('\r\n')
+    return s
+
+
+def _ghep_tiep(da_co, phan_tiep):
+    goc = da_co.rstrip()
+    them = phan_tiep.strip()
+    if not them:
+        return goc
+    if not goc:
+        return them
+    if re.match(r'^(?:N[ơo]i\s+nh[ậa]n\s*:|QUYẾT\s+ĐỊNH\s*:)', them):
+        return goc + '\n\n' + them
+    if goc[-1] not in '.;:!?' and (them[0].islower() or them[0] in ',;.:'):
+        return goc + ('' if them[0] in ',;.:' else ' ') + them
+    return goc + '\n' + them
+
+
 class Loi:
     def __init__(self):
         tra_cuu.SOT_BAN = SOT_BAN
         self.TC = tra_cuu.tao(dong_vien_dan=DVD); self.I = KT.nap_chi_muc()
+    def _sinh(self, loi_yeu_cau, max_tokens, tien_do=None, tien_to='', nhiet_do=0.0, hat=0):
+        raise NotImplementedError('Lớp Loi không có mô hình; lớp con phải cài đặt _sinh.')
+    def _bi_cat_lap_sau_sinh(self, n_do_truoc):
+        if getattr(self, '_cat_lap', False):
+            return True
+        do = getattr(self, 'do', None)
+        if isinstance(do, list) and len(do) > n_do_truoc:
+            return bool(do[-1].get('cat_lap'))
+        return False
     def chuan_bi_soan(self, loai, co_quan, so_ky_hieu, ngay, trich_yeu, ngoai_pham_vi=False, y_chi_dao='', vi_du=''):
         truong, cb = kiem_dau_vao(loai, co_quan, so_ky_hieu, ngay, trich_yeu, ngoai_pham_vi)
         u = tra_cuu.lam_giau_de(de_soan(*truong), self.TC, 8); ds = list(getattr(tra_cuu.lam_giau_de, 'ds', []))
@@ -259,6 +353,65 @@ class Loi:
         return {'ban_nhap_tho': tho, 'ban_nhap': bai, 'da_dien_can_cu': bai != tho, 'co': co, 'sach': not [c for c in co if c['nhom'] in TRUNG_THUC], 'sach_ca_noi_dung': not co,
                 'vien_dan_dung': [kh for kh, kq in td if kq == 'dung'], 'vien_dan_nguoi_soat': [kh for kh, kq in td if kq == 'khong_kiem_duoc'],
                 'the_thuc': ra_the_thuc(bai, so_ky_hieu, loai), 'phan_dau': tach_phan_dau(bai), 'can_cu_dua': [{'ky_hieu': x[0], 'ngay': x[1], 'trich_yeu': x[2]} for x in cb['can_cu_dua']], 'canh_bao': cb['canh_bao']}
+    def viet_tiep_sau_cat(self, cb, tho, max_tokens=MAX_TOKEN_VIET_TIEP, tien_do=None):
+        """Viết tiếp phần còn thiếu (các Điều/mục, ./., Nơi nhận, người ký) sau khi bị bộ chặn lặp cắt giữa bài.
+        Đưa đoạn đã có vào lời nhắc mới để mô hình không quay lại trạng thái lặp; chạy lại khoi_lap trên cả toàn văn ghép."""
+        da_co = (tho or '').rstrip()
+        if not da_co or not _thieu_phan_cuoi(da_co, kiem_luu=True):
+            return tho, False
+        u_tiep = de_viet_tiep(cb, da_co)
+        td = (lambda s: tien_do(da_co + '\n' + s)) if tien_do else None
+        self._cat_lap = False
+        phan_tiep = self._sinh(u_tiep, max_tokens, td, tien_to='')
+        phan_tiep = _bo_trung_dau(da_co, phan_tiep)
+        if not phan_tiep.strip():
+            return da_co, False
+        ket_hop = _ghep_tiep(da_co, phan_tiep)
+        ket_hop, _ = chan_lap.cat_lap(ket_hop, bat_dau=len(da_co))
+        ket_hop = ket_hop.rstrip()
+        if len(ket_hop) <= len(da_co):
+            return da_co, False
+        return ket_hop, True
+    def viet_tiep_cuoi(self, cb, tho, cham_het=False, tien_do=None):
+        """Bản thô không có "Nơi nhận": cho mô hình viết tiếp từ "Nơi nhận:" (tối đa 260 token). Có rồi thì trả nguyên.
+        cham_het (M14 đợt 2, QĐ-31): trước "Nơi nhận" đặt dấu kết thúc "./." của NĐ 30 nếu câu cuối đã trọn (kết bằng . ; ,)."""
+        if _co_noi_nhan(tho): return tho, False
+        than = tho.rstrip()
+        if cham_het and not re.search(r'\.\s*/\s*\.$', than):
+            if than.endswith('.'): than += '/.'
+            elif than.endswith((';', ',')): than = than[:-1] + './.'
+        tt = than + '\n\nNơi nhận:\n'
+        phan_cuoi = self._sinh(cb['loi_yeu_cau'], 260, tien_do, tien_to=tt)
+        ket, _ = chan_lap.cat_lap(tt + phan_cuoi, bat_dau=len(tt))
+        return ket, True
+    def soan_nhap(self, loai, co_quan, so_ky_hieu, ngay, trich_yeu, ngoai_pham_vi=False, tien_do=None, y_chi_dao='', vi_du='', so_ung_vien=1, ket_thuc=True):
+        """tien_do(chuỗi đã sinh): gọi trong lúc sinh để trang hiện chữ dần. Không đổi đầu ra (chỉ đọc chuỗi, không can thiệp giải mã).
+        Các lựa chọn M14 (mặc định tắt, tắt hết thì đầu ra trùng từng ký tự bản cũ):
+          vi_du        thân một văn bản mẫu cùng loại, cùng cơ quan (scripts/vi_du.py) đưa vào lời yêu cầu
+          so_ung_vien  >1: bản đầu giải mã tham lam như cũ, các bản sau lấy mẫu; chọn bản ít cờ nhất (diem_ung_vien), hoà thì giữ bản đầu
+          ket_thuc     MẶC ĐỊNH BẬT từ QĐ-32 (cách kt2 qua cổng M14 trên tập chọn và tập kiểm): bản bị cắt lặp được viết tiếp phần còn thiếu
+                       qua lời nhắc mới (S1b), nếu vẫn thiếu "Nơi nhận" thì đặt "./." và viết tiếp từ "Nơi nhận:"; bản đủ phần cuối giữ nguyên"""
+        cb = self.chuan_bi_soan(loai, co_quan, so_ky_hieu, ngay, trich_yeu, ngoai_pham_vi, y_chi_dao, vi_du); t0 = time.time()
+        mt = 1800 if not (cb.get('y_chi_dao') or cb.get('vi_du')) else 2200
+        ung = []
+        for i in range(max(1, so_ung_vien)):
+            self._cat_lap = False
+            n_do = len(getattr(self, 'do', ()))
+            tl = self._sinh(cb['loi_yeu_cau'], mt, tien_do if i == 0 else None, nhiet_do=0.0 if i == 0 else 0.7, hat=i)
+            tl, cat_them = chan_lap.cat_lap(tl)
+            bi_cat_lap = cat_them or self._bi_cat_lap_sau_sinh(n_do)
+            viet_tiep = False
+            if ket_thuc and bi_cat_lap and _thieu_phan_cuoi(tl, kiem_luu=True):
+                tl, vt_cat = self.viet_tiep_sau_cat(cb, tl, tien_do=tien_do if i == 0 else None)
+                viet_tiep = viet_tiep or vt_cat
+            if ket_thuc and not _co_noi_nhan(tl):
+                tl, vt_cuoi = self.viet_tiep_cuoi(cb, tl, cham_het=True, tien_do=tien_do if i == 0 else None)
+                viet_tiep = viet_tiep or vt_cuoi
+            kq = self.hau_xu_ly(tl, cb); kq['da_viet_tiep'] = viet_tiep
+            if viet_tiep: kq['co'].append({'nhom': 'chua_xong', 'ma': 'da_viet_tiep', 'doi_tuong': 'Nơi nhận', 'giai_thich': 'bản nháp bị dừng giữa chừng (máy chặn đoạn lặp); phần cuối do máy viết tiếp: kiểm phần nội dung bổ sung, nơi nhận, người ký và đoạn ngay trước "./."'})
+            ung.append(kq)
+        kq = min(ung, key=diem_ung_vien) if len(ung) > 1 else ung[0]
+        kq['so_ung_vien'] = len(ung); kq['diem_ung_vien'] = [diem_ung_vien(x) for x in ung]; kq['giay'] = round(time.time() - t0, 1); return kq
 
 # ---------- có mô hình (Mac)
 def tim_adapter():
@@ -282,41 +435,18 @@ class May(Loi):
             import mlx.core as mx
             from mlx_lm.sample_utils import make_sampler
             mx.random.seed(hat); kw['sampler'] = make_sampler(temp=nhiet_do, top_p=0.9)
+        self._cat_lap = False
         tl = ''; lan = 0
         for r in stream_generate(self.model, self.tok, self._loi(loi_yeu_cau) + tien_to, max_tokens=max_tokens, **kw):
             tl += r.text
             if tien_do and time.time() - lan > 0.3: tien_do(tien_to + tl); lan = time.time()
             if '\n' in r.text:
                 c = chan_lap.khoi_lap(tien_to + tl)
-                if c is not None: tl = (tien_to + tl)[:c][len(tien_to):]; break
+                if c is not None:
+                    self._cat_lap = True
+                    tl = (tien_to + tl)[:max(len(tien_to), c)][len(tien_to):]
+                    break
         return tl
-    def viet_tiep_cuoi(self, cb, tho, cham_het=False, tien_do=None):
-        """Bản thô không có "Nơi nhận": cho mô hình viết tiếp từ "Nơi nhận:" (tối đa 260 token). Có rồi thì trả nguyên.
-        cham_het (M14 đợt 2, QĐ-31): trước "Nơi nhận" đặt dấu kết thúc "./." của NĐ 30 nếu câu cuối đã trọn (kết bằng . ; ,)."""
-        if re.search(r'^\s*N[ơo]i\s+nh[ậa]n\s*:', tho, re.M): return tho, False
-        than = tho.rstrip()
-        if cham_het and not re.search(r'\.\s*/\s*\.$', than):
-            if than.endswith('.'): than += '/.'
-            elif than.endswith((';', ',')): than = than[:-1] + './.'
-        tt = than + '\n\nNơi nhận:\n'; return tt + self._sinh(cb['loi_yeu_cau'], 260, tien_do, tien_to=tt), True
-    def soan_nhap(self, loai, co_quan, so_ky_hieu, ngay, trich_yeu, ngoai_pham_vi=False, tien_do=None, y_chi_dao='', vi_du='', so_ung_vien=1, ket_thuc=True):
-        """tien_do(chuỗi đã sinh): gọi trong lúc sinh để trang hiện chữ dần. Không đổi đầu ra (chỉ đọc chuỗi, không can thiệp giải mã).
-        Các lựa chọn M14 (mặc định tắt, tắt hết thì đầu ra trùng từng ký tự bản cũ):
-          vi_du        thân một văn bản mẫu cùng loại, cùng cơ quan (scripts/vi_du.py) đưa vào lời yêu cầu
-          so_ung_vien  >1: bản đầu giải mã tham lam như cũ, các bản sau lấy mẫu; chọn bản ít cờ nhất (diem_ung_vien), hoà thì giữ bản đầu
-          ket_thuc     MẶC ĐỊNH BẬT từ QĐ-32 (cách kt2 qua cổng M14 trên tập chọn và tập kiểm): bản không có "Nơi nhận" (thường do chặn lặp cắt)
-                       thì đặt "./." nếu câu cuối đã trọn, rồi cho mô hình viết tiếp từ "Nơi nhận:" để có phần cuối; bản đủ phần cuối thì không đổi"""
-        cb = self.chuan_bi_soan(loai, co_quan, so_ky_hieu, ngay, trich_yeu, ngoai_pham_vi, y_chi_dao, vi_du); t0 = time.time()
-        mt = 1800 if not (cb.get('y_chi_dao') or cb.get('vi_du')) else 2200
-        ung = []
-        for i in range(max(1, so_ung_vien)):
-            tl = self._sinh(cb['loi_yeu_cau'], mt, tien_do if i == 0 else None, nhiet_do=0.0 if i == 0 else 0.7, hat=i); viet_tiep = False
-            if ket_thuc: tl, viet_tiep = self.viet_tiep_cuoi(cb, tl, cham_het=True, tien_do=tien_do if i == 0 else None)
-            kq = self.hau_xu_ly(tl, cb); kq['da_viet_tiep'] = viet_tiep
-            if viet_tiep: kq['co'].append({'nhom': 'chua_xong', 'ma': 'da_viet_tiep', 'doi_tuong': 'Nơi nhận', 'giai_thich': 'bản nháp bị dừng giữa chừng (máy chặn đoạn lặp); phần cuối từ "Nơi nhận" do máy viết tiếp: kiểm nơi nhận, người ký và đoạn ngay trước "./."'})
-            ung.append(kq)
-        kq = min(ung, key=diem_ung_vien) if len(ung) > 1 else ung[0]
-        kq['so_ung_vien'] = len(ung); kq['diem_ung_vien'] = [diem_ung_vien(x) for x in ung]; kq['giay'] = round(time.time() - t0, 1); return kq
     def trich_thong_tin(self, van_ban):
         from mlx_lm import generate
         if not (van_ban or '').strip(): raise TuChoi('Văn bản rỗng.')

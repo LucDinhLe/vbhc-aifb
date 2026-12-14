@@ -122,3 +122,27 @@ def khoi_lap(van_ban):
     if k is not None:
         return k
     return khoi_lap_dong(van_ban)
+
+
+def cat_lap(van_ban, bat_dau=0):
+    """Chạy khoi_lap lũy tiến sau mỗi dấu xuống dòng từ vị trí bat_dau (đúng cách _sinh kiểm theo luồng).
+
+    Trả (chuỗi sau khi cắt, đã_cắt). Không cắt lùi trước vị trí bat_dau.
+    """
+    if not van_ban:
+        return van_ban, False
+    bat_dau = max(0, min(bat_dau, len(van_ban)))
+    pos = bat_dau
+    while True:
+        idx = van_ban.find('\n', pos)
+        if idx == -1:
+            # Chuỗi đã kết thúc hoàn toàn: kiểm nốt đoạn/dòng cuối nếu thiếu dấu xuống dòng kết thúc.
+            if not van_ban.endswith('\n\n'):
+                k = khoi_lap(van_ban + '\n\n')
+                if k is not None and k < len(van_ban):
+                    return van_ban[:max(bat_dau, k)], True
+            return van_ban, False
+        k = khoi_lap(van_ban[:idx + 1])
+        if k is not None:
+            return van_ban[:max(bat_dau, k)], True
+        pos = idx + 1
