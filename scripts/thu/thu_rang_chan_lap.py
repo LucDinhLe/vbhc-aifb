@@ -104,14 +104,19 @@ phai('bắt lặp một dòng đơn rất dài (>= 160 ký tự)', k is not None
 
 vb_khac_tieu_de = (
     'II. Công tác chuẩn bị và tổ chức thực hiện các nhiệm vụ trọng tâm\n'
-    'Trong tuần 08 - 14 tháng 01 năm 2024, tỉnh đã chủ động triển khai thực hiện nhiều nhiệm vụ quan trọng như chuẩn bị cho Hội nghị tổng kết công tác năm 2023 và triển khai nhiệm vụ trọng tâm năm 2024 theo kế hoạch.\n\n'
+    'Trong tuần 08 - 14 tháng 01 năm 2024, tỉnh đã chủ động triển khai thực hiện nhiều nhiệm vụ quan trọng như chuẩn bị cho Hội nghị tổng kết công tác năm 2023 và triển khai nhiệm vụ trọng tâm năm 2024 theo kế hoạch.\n'
+    'Các đồng chí lãnh đạo Ủy ban nhân dân tỉnh đã chủ động chỉ đạo, điều hành tốt các cơ quan, đơn vị trên địa bàn; kịp thời giải quyết vướng mắc phát sinh trong thực tiễn.\n\n'
     'III. Công tác kiểm tra, giám sát\n'
     'Các sở, ngành duy trì kỷ luật hành chính và phối hợp xử lý kịp thời vướng mắc.\n\n'
     'IV. Công tác tiếp công dân và xử lý kiến nghị\n'
     'Trong tuần 08 - 14 tháng 01 năm 2024, tỉnh đã chủ động triển khai thực hiện nhiều nhiệm vụ quan trọng như chuẩn bị cho Hội nghị tổng kết công tác năm 2023 và triển khai nhiệm vụ trọng tâm năm 2024 theo kế hoạch.\n'
+    'Các đồng chí lãnh đạo Ủy ban nhân dân tỉnh đã chủ động chỉ đạo, điều hành tốt các cơ quan, đơn vị trên địa bàn; kịp thời giải quyết vướng mắc phát sinh trong thực tiễn.\n\n'
+    'V. Công tác bảo đảm an ninh trật tự\n'
+    'Trong tuần 08 - 14 tháng 01 năm 2024, tỉnh đã chủ động triển khai thực hiện nhiều nhiệm vụ quan trọng như chuẩn bị cho Hội nghị tổng kết công tác năm 2023 và triển khai nhiệm vụ trọng tâm năm 2024 theo kế hoạch.\n'
+    'Các đồng chí lãnh đạo Ủy ban nhân dân tỉnh đã chủ động chỉ đạo, điều hành tốt các cơ quan, đơn vị trên địa bàn; kịp thời giải quyết vướng mắc phát sinh trong thực tiễn.\n'
 )
 k = chay_luong(vb_khac_tieu_de)
-phai('bắt lặp thân bài dưới tiêu đề mục khác nhau (II. -> IV.)', k is not None and vb_khac_tieu_de[:k].count('nhiều nhiệm vụ quan trọng') == 1)
+phai('bắt lặp thân bài dài 2 dòng dưới nhiều tiêu đề mục khác nhau (II. -> IV. -> V.)', k is not None and vb_khac_tieu_de[:k].count('nhiều nhiệm vụ quan trọng') == 2)
 
 vb_khung_doi_duoi = (
     'Căn cứ Quyết định số …/QĐ-TTg ngày … của Thủ tướng Chính phủ về việc\n'
@@ -123,9 +128,15 @@ vb_khung_doi_duoi = (
     'Căn cứ Quyết định số …/QĐ-TTg ngày … của Thủ tướng Chính phủ về việc\n'
     'chấm dứt hoạt động của Hội đồng thẩm định liên ngành trình tự, thủ tục đầu tư xây\n'
     'dựng các dự án quan trọng quốc gia thuộc lĩnh vực hàng hải;\n'
+    'Căn cứ Quyết định số …/QĐ-TTg ngày … của Thủ tướng Chính phủ về việc\n'
+    'chấm dứt hoạt động của Hội đồng thẩm định liên ngành trình tự, thủ tục đầu tư xây\n'
+    'dựng các dự án quan trọng quốc gia thuộc lĩnh vực đường sắt;\n'
+    'Căn cứ Quyết định số …/QĐ-TTg ngày … của Thủ tướng Chính phủ về việc\n'
+    'chấm dứt hoạt động của Hội đồng thẩm định liên ngành trình tự, thủ tục đầu tư xây\n'
+    'dựng các dự án quan trọng quốc gia thuộc lĩnh vực năng lượng;\n'
 )
 k = chay_luong(vb_khung_doi_duoi)
-phai('bắt lặp khung 2 dòng giống hệt chỉ đổi đuôi dòng thứ 3 (lần 3)', k is not None and 'hàng hải' not in vb_khung_doi_duoi[:k])
+phai('bắt lặp khung 2 dòng giống hệt chỉ đổi đuôi dòng thứ 3 khi lặp dày (lần 5)', k is not None and 'năng lượng' not in vb_khung_doi_duoi[:k])
 
 # ---------- 2. Văn bản hành chính bình thường KHÔNG ĐƯỢC cắt nhầm
 vb_thuong_nd30 = (
@@ -186,8 +197,41 @@ vb_tieu_de_bang = (
     '3     HD-003       Công ty TNHH Hoa Sen 0100778899   Đủ điều kiện\n'
     'STT   Số hóa đơn   Tên người nộp thuế   Mã số thuế   Ghi chú xác nhận\n'
     '4     HD-004       Công ty CP Đông Nam  0100998877   Đủ điều kiện\n'
+    'STT   Số hóa đơn   Tên người nộp thuế   Mã số thuế   Ghi chú xác nhận\n'
+    '5     HD-005       Công ty TNHH Bắc Sơn 0100556677   Đủ điều kiện\n'
 )
-phai('không cắt nhầm tiêu đề bảng lặp 3 trang', chay_luong(vb_tieu_de_bang) is None)
+phai('không cắt nhầm tiêu đề bảng lặp 4 trang (phân cách khoảng trắng)', chay_luong(vb_tieu_de_bang) is None)
+
+# Ba mẫu rà chéo của ChatGPT (S1c): phải giữ nguyên toàn bộ
+_chu_nghia_vu = (
+    'Đơn vị chủ trì có trách nhiệm tổng hợp tình hình thực hiện, chịu trách nhiệm về tính chính xác '
+    'của số liệu và gửi báo cáo về Văn phòng Ủy ban nhân dân tỉnh trước ngày 15 tháng 12 năm 2026.'
+)
+vb_chatgpt_nghia_vu = (
+    f'I. Sở Nội vụ\n{_chu_nghia_vu}\n'
+    f'II. Sở Tư pháp\n{_chu_nghia_vu}\n'
+    'III. Hiệu lực\nVăn bản này có hiệu lực kể từ ngày ký.\n'
+)
+phai('không cắt nhầm hai mục hợp lệ dùng chung một câu nghĩa vụ dài (mẫu ChatGPT 1)', chay_luong(vb_chatgpt_nghia_vu) is None)
+
+_dong_1 = 'Đơn vị chủ trì bố trí cán bộ thường trực và thực hiện việc tiếp nhận hồ sơ tại bộ phận một cửa.'
+_dong_2 = 'Thời gian tiếp nhận hồ sơ từ thứ Hai đến thứ Sáu hằng tuần, trừ các ngày nghỉ lễ theo quy định.'
+vb_chatgpt_phuong_an = ''.join(
+    f'{i}. Phương án bố trí tại {noi}\n{_dong_1}\n{_dong_2}\nĐơn vị phối hợp: {don_vi}.\n'
+    for i, (noi, don_vi) in enumerate(
+        (('trụ sở A', 'Sở Nội vụ'), ('trụ sở B', 'Sở Tư pháp'), ('trụ sở C', 'Sở Tài chính')),
+        1,
+    )
+)
+phai('không cắt nhầm 3 phương án chung 2 dòng nhưng khác đơn vị phối hợp (mẫu ChatGPT 2)', chay_luong(vb_chatgpt_phuong_an) is None)
+
+_head_phu_luc = 'STT | Mã hồ sơ | Đơn vị tiếp nhận | Đơn vị phối hợp | Ngày dự kiến hoàn tất | Ghi chú'
+vb_chatgpt_phu_luc_4_trang = ''.join(
+    f'Trang {i} của phụ lục\n{_head_phu_luc}\n'
+    f'{i} | HS-{i:03d} | Phòng Nội vụ | Văn phòng | 15/12/2026 | Đủ hồ sơ\n'
+    for i in range(1, 5)
+)
+phai('không cắt nhầm tiêu đề cột bảng lặp ở phụ lục 4 trang (mẫu ChatGPT 3)', chay_luong(vb_chatgpt_phu_luc_4_trang) is None)
 
 # ---------- 3. Không cắt nhầm trên toàn bộ 194 văn bản thật trong kho
 cat_nham = []

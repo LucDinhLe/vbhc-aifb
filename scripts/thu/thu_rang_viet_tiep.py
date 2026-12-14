@@ -293,7 +293,60 @@ phai(
 )
 
 
-# ---------- 8. Hồi quy chan_lap.cat_lap trên toàn bộ 194 văn bản thật: 0 cắt nhầm
+# ---------- 8. Bản bị cụt do chạm giới hạn token (không có lặp, cụt giữa câu, thiếu phần cuối) -> gọi viet_tiep_sau_cat
+qd_cut_token = (
+    'ỦY BAN NHÂN DÂN TỈNH THÁI NGUYÊN    CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM\n'
+    '                                     Độc lập - Tự do - Hạnh phúc\n\n'
+    'Số: 145/QĐ-UBND                      Thái Nguyên, ngày 15 tháng 5 năm 2025\n\n'
+    'QUYẾT ĐỊNH\n'
+    'Về việc kiện toàn Ban Chỉ đạo cải cách hành chính tỉnh Thái Nguyên\n\n'
+    'QUYẾT ĐỊNH:\n'
+    'Điều 1. Kiện toàn Ban Chỉ đạo cải cách hành chính tỉnh Thái Nguyên, giao Sở Nội vụ chủ trì'
+)
+qd_tiep_token = (
+    'phối hợp với các sở, ban, ngành tổ chức thực hiện.\n'
+    'Điều 2. Quyết định này có hiệu lực thi hành kể từ ngày ký.\n'
+    'Điều 3. Chánh Văn phòng UBND tỉnh, Giám đốc Sở Nội vụ chịu trách nhiệm thi hành Quyết định này./.\n\n'
+    'Nơi nhận:\n'
+    '- Như Điều 3;\n'
+    '- Lưu: VT, NC.\n\n'
+    'CHỦ TỊCH'
+)
+m9 = GiaLoi([qd_cut_token, qd_tiep_token])
+k9 = m9.soan_nhap(*DE_QD)
+b9 = k9['ban_nhap']
+phai(
+    '8. bản cụt giữa câu do chạm giới hạn token -> gọi viet_tiep_sau_cat nối câu và viết đủ đuôi',
+    len(m9.lich_su) == 2
+    and 'bị dừng giữa chừng (chưa hoàn thành phần cuối)' in m9.lich_su[1]['u']
+    and 'Sở Nội vụ chủ trì phối hợp với các sở, ban, ngành' in b9
+    and 'Điều 2.' in b9 and 'Điều 3.' in b9 and 'Nơi nhận:' in b9 and 'Lưu: VT' in b9 and 'CHỦ TỊCH' in b9
+    and k9['da_viet_tiep'] is True
+    and any(c['ma'] == 'da_viet_tiep' and 'giới hạn độ dài' in c['giai_thich'] for c in k9['co']),
+    f'goi={len(m9.lich_su)}, b9={b9!r}'
+)
+
+
+# ---------- 9. Bản cụt do chạm giới hạn token mà viet_tiep_sau_cat vẫn thiếu Nơi nhận -> rơi về chốt viet_tiep_cuoi
+m10 = GiaLoi([
+    qd_cut_token,
+    'phối hợp với các sở, ban, ngành tổ chức thực hiện.',
+    '- Như trên;\n- Lưu: VT, NC.\n\nCHỦ TỊCH'
+])
+k10 = m10.soan_nhap(*DE_QD)
+b10 = k10['ban_nhap']
+phai(
+    '9. bản cụt do chạm giới hạn token vẫn thiếu Nơi nhận sau viet_tiep_sau_cat -> chốt cuối viet_tiep_cuoi',
+    len(m10.lich_su) == 3
+    and m10.lich_su[2]['tien_to'].endswith('./.\n\nNơi nhận:\n')
+    and 'Sở Nội vụ chủ trì phối hợp với các sở, ban, ngành tổ chức thực hiện./.' in b10
+    and 'Nơi nhận:' in b10 and 'Lưu: VT' in b10 and 'CHỦ TỊCH' in b10
+    and k10['da_viet_tiep'] is True,
+    f'goi={len(m10.lich_su)}, b10={b10!r}'
+)
+
+
+# ---------- 10. Hồi quy chan_lap.cat_lap trên toàn bộ 194 văn bản thật: 0 cắt nhầm
 cat_nham = []
 tong_that = 0
 for rel in ('m3/test_dap_an.jsonl', 'm12/dap_an.jsonl'):
@@ -310,6 +363,6 @@ for rel in ('m3/test_dap_an.jsonl', 'm12/dap_an.jsonl'):
         _, bi_cat = chan_lap.cat_lap(r['dap_an']['van_ban_tham_chieu'])
         if bi_cat:
             cat_nham.append(r['id'])
-phai(f'8. chan_lap.cat_lap không cắt nhầm văn bản thật ({len(cat_nham)}/{tong_that})', tong_that > 0 and not cat_nham)
+phai(f'10. chan_lap.cat_lap không cắt nhầm văn bản thật ({len(cat_nham)}/{tong_that})', tong_that > 0 and not cat_nham)
 
 sys.exit(1 if loi_dem else 0)

@@ -236,8 +236,8 @@ def _thieu_phan_cuoi(van_ban, kiem_luu=False):
     return kiem_luu and not _RE_LUU_VT.search(van_ban or '')
 
 
-def de_viet_tiep(cb, da_co):
-    """Dựng lời nhắc viết tiếp phần đuôi còn thiếu sau khi bộ chặn lặp cắt giữa bài."""
+def de_viet_tiep(cb, da_co, bi_cat_lap=True):
+    """Dựng lời nhắc viết tiếp phần đuôi còn thiếu sau khi bị cắt lặp hoặc chạm giới hạn token."""
     loai, co_quan, so_ky_hieu, ngay, trich_yeu = cb['truong']
     y, m, d = ngay.split('-')
     can_viet = []
@@ -255,10 +255,11 @@ def de_viet_tiep(cb, da_co):
         can_viet.append(f'mục "Nơi nhận:" (có "- Lưu: VT.") và khối chức danh, chữ ký người có thẩm quyền của {co_quan}')
     else:
         can_viet.append(f'phần còn lại của mục "Nơi nhận:" (có "- Lưu: VT.") và khối chức danh, chữ ký người có thẩm quyền của {co_quan}')
+    ly_do = 'phải dừng vì xuất hiện khối lặp' if bi_cat_lap else 'bị dừng giữa chừng (chưa hoàn thành phần cuối)'
     u = (
         f'Văn bản loại "{loai}" (Cơ quan ban hành: {co_quan}; Số, ký hiệu: {so_ky_hieu}; '
         f'Ngày ban hành: ngày {d} tháng {m if int(m) < 3 else int(m)} năm {y}; '
-        f'Trích yếu: {trich_yeu}) đã soạn được đoạn dưới đây nhưng phải dừng vì xuất hiện khối lặp:\n\n'
+        f'Trích yếu: {trich_yeu}) đã soạn được đoạn dưới đây nhưng {ly_do}:\n\n'
         f'--- ĐOẠN ĐÃ CÓ ---\n{da_co.rstrip()}\n--- HẾT ĐOẠN ĐÃ CÓ ---\n\n'
     )
     if cb.get('y_chi_dao'):
@@ -353,13 +354,13 @@ class Loi:
         return {'ban_nhap_tho': tho, 'ban_nhap': bai, 'da_dien_can_cu': bai != tho, 'co': co, 'sach': not [c for c in co if c['nhom'] in TRUNG_THUC], 'sach_ca_noi_dung': not co,
                 'vien_dan_dung': [kh for kh, kq in td if kq == 'dung'], 'vien_dan_nguoi_soat': [kh for kh, kq in td if kq == 'khong_kiem_duoc'],
                 'the_thuc': ra_the_thuc(bai, so_ky_hieu, loai), 'phan_dau': tach_phan_dau(bai), 'can_cu_dua': [{'ky_hieu': x[0], 'ngay': x[1], 'trich_yeu': x[2]} for x in cb['can_cu_dua']], 'canh_bao': cb['canh_bao']}
-    def viet_tiep_sau_cat(self, cb, tho, max_tokens=MAX_TOKEN_VIET_TIEP, tien_do=None):
-        """Viết tiếp phần còn thiếu (các Điều/mục, ./., Nơi nhận, người ký) sau khi bị bộ chặn lặp cắt giữa bài.
+    def viet_tiep_sau_cat(self, cb, tho, max_tokens=MAX_TOKEN_VIET_TIEP, tien_do=None, bi_cat_lap=True):
+        """Viết tiếp phần còn thiếu (các Điều/mục, ./., Nơi nhận, người ký) khi bị cắt lặp hoặc chạm giới hạn token.
         Đưa đoạn đã có vào lời nhắc mới để mô hình không quay lại trạng thái lặp; chạy lại khoi_lap trên cả toàn văn ghép."""
         da_co = (tho or '').rstrip()
         if not da_co or not _thieu_phan_cuoi(da_co, kiem_luu=True):
             return tho, False
-        u_tiep = de_viet_tiep(cb, da_co)
+        u_tiep = de_viet_tiep(cb, da_co, bi_cat_lap=bi_cat_lap)
         td = (lambda s: tien_do(da_co + '\n' + s)) if tien_do else None
         self._cat_lap = False
         phan_tiep = self._sinh(u_tiep, max_tokens, td, tien_to='')
@@ -389,8 +390,8 @@ class Loi:
         Các lựa chọn M14 (mặc định tắt, tắt hết thì đầu ra trùng từng ký tự bản cũ):
           vi_du        thân một văn bản mẫu cùng loại, cùng cơ quan (scripts/vi_du.py) đưa vào lời yêu cầu
           so_ung_vien  >1: bản đầu giải mã tham lam như cũ, các bản sau lấy mẫu; chọn bản ít cờ nhất (diem_ung_vien), hoà thì giữ bản đầu
-          ket_thuc     MẶC ĐỊNH BẬT từ QĐ-32 (cách kt2 qua cổng M14 trên tập chọn và tập kiểm): bản bị cắt lặp được viết tiếp phần còn thiếu
-                       qua lời nhắc mới (S1b), nếu vẫn thiếu "Nơi nhận" thì đặt "./." và viết tiếp từ "Nơi nhận:"; bản đủ phần cuối giữ nguyên"""
+          ket_thuc     MẶC ĐỊNH BẬT từ QĐ-32 (cách kt2 qua cổng M14 trên tập chọn và tập kiểm): bản bị cắt lặp hoặc cụt do chạm giới hạn token
+                       (thiếu phần cuối) được viết tiếp qua lời nhắc mới (S1b/S1c), nếu vẫn thiếu "Nơi nhận" thì đặt "./." và viết tiếp từ "Nơi nhận:"; bản đủ phần cuối giữ nguyên"""
         cb = self.chuan_bi_soan(loai, co_quan, so_ky_hieu, ngay, trich_yeu, ngoai_pham_vi, y_chi_dao, vi_du); t0 = time.time()
         mt = 1800 if not (cb.get('y_chi_dao') or cb.get('vi_du')) else 2200
         ung = []
@@ -401,14 +402,20 @@ class Loi:
             tl, cat_them = chan_lap.cat_lap(tl)
             bi_cat_lap = cat_them or self._bi_cat_lap_sau_sinh(n_do)
             viet_tiep = False
-            if ket_thuc and bi_cat_lap and _thieu_phan_cuoi(tl, kiem_luu=True):
-                tl, vt_cat = self.viet_tiep_sau_cat(cb, tl, tien_do=tien_do if i == 0 else None)
+            if ket_thuc and _thieu_phan_cuoi(tl, kiem_luu=True):
+                tl, vt_cat = self.viet_tiep_sau_cat(cb, tl, tien_do=tien_do if i == 0 else None, bi_cat_lap=bi_cat_lap)
                 viet_tiep = viet_tiep or vt_cat
             if ket_thuc and not _co_noi_nhan(tl):
                 tl, vt_cuoi = self.viet_tiep_cuoi(cb, tl, cham_het=True, tien_do=tien_do if i == 0 else None)
                 viet_tiep = viet_tiep or vt_cuoi
             kq = self.hau_xu_ly(tl, cb); kq['da_viet_tiep'] = viet_tiep
-            if viet_tiep: kq['co'].append({'nhom': 'chua_xong', 'ma': 'da_viet_tiep', 'doi_tuong': 'Nơi nhận', 'giai_thich': 'bản nháp bị dừng giữa chừng (máy chặn đoạn lặp); phần cuối do máy viết tiếp: kiểm phần nội dung bổ sung, nơi nhận, người ký và đoạn ngay trước "./."'})
+            if viet_tiep:
+                giai_thich = (
+                    'bản nháp bị dừng giữa chừng (máy chặn đoạn lặp); phần cuối do máy viết tiếp: kiểm phần nội dung bổ sung, nơi nhận, người ký và đoạn ngay trước "./."'
+                    if bi_cat_lap else
+                    'bản nháp bị dừng giữa chừng (chạm giới hạn độ dài); phần cuối do máy viết tiếp: kiểm phần nội dung bổ sung, nơi nhận, người ký và đoạn ngay trước "./."'
+                )
+                kq['co'].append({'nhom': 'chua_xong', 'ma': 'da_viet_tiep', 'doi_tuong': 'Nơi nhận', 'giai_thich': giai_thich})
             ung.append(kq)
         kq = min(ung, key=diem_ung_vien) if len(ung) > 1 else ung[0]
         kq['so_ung_vien'] = len(ung); kq['diem_ung_vien'] = [diem_ung_vien(x) for x in ung]; kq['giay'] = round(time.time() - t0, 1); return kq
