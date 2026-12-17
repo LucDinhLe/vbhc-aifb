@@ -22,7 +22,12 @@ Mọi tệp thêm mới dưới đây được phát hành theo giấy phép Apa
 
 - `scripts/thu/thu_rang_chan_lap.py`: bộ phép thử không cần mô hình cho bộ chặn lặp mở rộng trong `scripts/chan_lap.py`.
 - `scripts/thu/thu_rang_viet_tiep.py`: bộ phép thử không cần mô hình cho luồng viết tiếp sau cắt lặp và bản cụt token trong `ban_soan_thao/loi.py`.
-- `aifb/may_llama.py`: lớp `MayLlama` kế thừa `ban_soan_thao/loi.py::May` để gọi `llama-server` qua `127.0.0.1` kèm khoá API, và hàm `sua_dau_trang` sửa cứng Quốc hiệu, Tiêu ngữ ở phần đầu văn bản.
+- `aifb/may_llama.py`: lớp `MayLlama` kế thừa `ban_soan_thao/loi.py::May` để gọi `llama-server` qua `127.0.0.1` kèm khoá API, hỗ trợ `stream: true` cho cả soạn và trích, cờ dừng `threading.Event` với hạn socket 0,25 giây, cắt lặp dùng `max(len(tien_to), k)` và hàm `sua_dau_trang` sửa cứng Quốc hiệu, Tiêu ngữ ở phần đầu văn bản.
+- `aifb/ma.py` và `aifb/MA.md`: bảng mã giao thức đầy đủ cho `TuChoi`, `canh_bao`, các mục kiểm, lý do `chua_kiem_duoc`, lỗi máy chạy, trích, xuất, worker và gói; kèm câu mẫu tiếng Việt và tiếng Anh.
+- `aifb/kiem_lai.py`: bộ kiểm chỉ đọc trên văn bản hiện tại dựa trên các bộ kiểm của kho gốc, không sửa chữ văn bản, trả danh sách mục chuẩn giao thức kèm `mocDuLieu` đọc từ tệp dữ liệu trong gói.
+- `aifb/khoi.py`: bản chuyển phần dựng cây khối của `ban_soan_thao/vb.js` sang Python thuần thư viện chuẩn để dựng cây khối gửi `ban_soan_thao/xuat_docx.py::tao_khoi()`.
+- `aifb/worker.py`: worker Python chạy dưới cờ `-I -S -X utf8`, giao tiếp JSON từng dòng với tiến trình chính Electron, móc `sys.addaudithook` giới hạn kết nối mạng ở `127.0.0.1:<cổng llama-server>`, quản lý `llama-server` trong Windows Job Object `KILL_ON_JOB_CLOSE` (bằng ctypes thuần Win32) kèm lùi CPU khi lỗi GPU, và hỗ trợ dừng trên luồng đọc stdin riêng.
+- `aifb/thu/`: bộ bài thử không cần mô hình thật (`thu_may_llama.py`, `thu_kiem_lai.py`, `thu_khoi.py`, `llama_gia.py`, `thu_worker.py`).
 - `aifb/chuyen_lora_gguf.py`: công cụ chuyển bộ tinh chỉnh MLX sang định dạng LoRA GGUF v3 cho `llama.cpp`.
 - `aifb/a0_kiem_nhanh.py`: tập lệnh đo A0 bước 1 (kiểm nhanh 3 đề soạn, 3 đề trích, đối chứng không LoRA).
 - `aifb/a0_buoc2.py`: tập lệnh đo A0 bước 2 (cấu hình lịch sử m3, trích 150 đề m3, cấu hình phát hành m12 và tổng hợp cổng A0).

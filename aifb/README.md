@@ -6,7 +6,12 @@ Thư mục này chứa lớp chạy mô hình VBHC v1 8B qua `llama-server` trê
 
 | Tệp | Chức năng |
 | --- | --- |
-| `may_llama.py` | Lớp `MayLlama` kế thừa `ban_soan_thao/loi.py::May`, thay phần gọi `mlx_lm` bằng HTTP tới `llama-server` trên `127.0.0.1` kèm khoá API. Giữ nguyên đường soạn, chặn lặp khối, viết tiếp, hậu kiểm, điền căn cứ và trích thông tin. Bổ sung `sua_dau_trang` sửa cứng Quốc hiệu và Tiêu ngữ ở 12 dòng đầu văn bản. |
+| `may_llama.py` | Lớp `MayLlama` kế thừa `ban_soan_thao/loi.py::May`, thay phần gọi `mlx_lm` bằng HTTP tới `llama-server` trên `127.0.0.1` kèm khoá API. Mọi yêu cầu sinh và trích đều dùng `stream: true`, socket đặt hạn 0,25 giây kèm cờ dừng `threading.Event` và ngoại lệ `DaDung`, cắt lặp theo `max(len(tien_to), k)`, giữ nguyên ba bộ tham số A0 và hàm `sua_dau_trang`. |
+| `ma.py` và `MA.md` | Bảng mã giao thức đầy đủ cho `TuChoi`, `canh_bao`, các mục kiểm theo nhóm, lý do `chua_kiem_duoc`, lỗi máy chạy, trích, xuất, worker và gói; kèm câu mẫu tiếng Việt và tiếng Anh để giao diện lập bảng dịch. |
+| `kiem_lai.py` | Bộ kiểm chỉ đọc trên văn bản hiện tại, dùng các hàm kiểm sẵn có của repo (không gọi `hau_xu_ly`, `sua_dau_trang`, `dien_can_cu.dien`), trả danh sách mục chuẩn mục 4 giao thức kèm `mocDuLieu` đọc từ tệp (`m3`, `m11/nguon.json`, `sot/bo_may.json`, `ho_so_the_thuc.json`). |
+| `khoi.py` | Chuyển phần dựng cây khối của `ban_soan_thao/vb.js` sang Python thuần thư viện chuẩn để worker gọi trực tiếp `ban_soan_thao/xuat_docx.py::tao_khoi()`. |
+| `worker.py` | Worker Python chạy với `python -I -S -X utf8`, giao tiếp JSON từng dòng với Electron (`giaoThuc: 1`), đặt `VBHC_TRA_CUU=m11` và `loi.SOT_BAN='v1.1'`, chặn mạng bằng `sys.addaudithook`, quản lý `llama-server` trong Windows Job Object `KILL_ON_JOB_CLOSE` (tự lùi CPU `-ngl 0` khi lỗi GPU), nhận lệnh `dung` trên luồng đọc stdin riêng và thoát khi stdin đóng. |
+| `thu/` | Bộ bài thử không cần mô hình thật chạy được trên Python 3.14 (`-I -S -X utf8`): `thu_may_llama.py`, `thu_kiem_lai.py`, `thu_khoi.py` (đối chiếu `vb.js` qua Node và kiểm DOCX nhiều trang), `llama_gia.py` và `thu_worker.py` (dừng dưới 2 giây ở ba pha, audit hook, Job Object). |
 | `chuyen_lora_gguf.py` | Chuyển bộ tinh chỉnh MLX trong `mo_hinh/vbhc_v1_8b/` (`nclam/vbhc-v1-8b`) sang tệp LoRA GGUF v3 nạp được bởi `llama.cpp`, tự kiểm SHA-256 trước khi chuyển. |
 | `a0_kiem_nhanh.py` | Bộ đo A0 bước 1: kiểm nhanh 3 đề soạn, 3 đề trích và lượt đối chứng không có LoRA để xác nhận tệp LoRA GGUF khớp bản MLX. |
 | `a0_buoc2.py` | Bộ đo A0 bước 2: chạy độc lập từng pha `lich_su` (41 đề m3), `trich` (150 đề m3), `phat_hanh` (153 đề m12) và `tong_hop` xét cổng A0 so với kết quả Mac đã công bố. |
@@ -117,3 +122,20 @@ Ghi chú về pha trích: bước 5 chỉ chạy lại hai pha soạn vì S1c v�
 - **Loại văn bản hỗ trợ:** mô hình v6 chỉ học bốn loại văn bản (Công văn, Thông báo, Quyết định cá biệt, Công điện). Các loại khác bị lõi `Loi` từ chối ở chế độ mặc định.
 - **Sai khác lượng tử hoá:** bộ tinh chỉnh học trên nền MLX 4-bit và được nạp trên nền GGUF `Q4_K_M` của `llama.cpp`, nên từng ký tự đầu ra khác bản Mac dù giữ mức điểm và độ sạch tương đương.
 - **Chất lượng trên văn bản năm 2026 và cần người rà soát:** lõi `Loi` cảnh báo tỷ lệ sạch thấp hơn đối với văn bản từ năm 2026 trở đi. Mọi bản nháp đều cần người có thẩm quyền rà soát, chỉnh sửa và chịu trách nhiệm trước khi ký ban hành.
+
+## 6. Chạy worker và bộ bài thử không cần mô hình
+
+Khởi chạy worker từ gói tiện ích bằng Python đi kèm bộ cài (cờ cách ly `-I -S -X utf8`):
+
+```bash
+python -I -S -X utf8 aifb/worker.py --goi <thu-muc-goi> --tam <thu-muc-tam>
+```
+
+Chạy bộ bài thử đơn vị và tích hợp trong `aifb/thu/` (chỉ cần Python 3.11+ và Node cho `thu_khoi.py`):
+
+```bash
+python -I -S -X utf8 aifb/thu/thu_may_llama.py
+python -I -S -X utf8 aifb/thu/thu_kiem_lai.py
+python -I -S -X utf8 aifb/thu/thu_khoi.py
+python -I -S -X utf8 aifb/thu/thu_worker.py
+```
