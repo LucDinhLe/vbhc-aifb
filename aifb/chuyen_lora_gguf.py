@@ -10,7 +10,12 @@ thành (hạng, đầu vào) và lora_b chuyển vị thành (đầu ra, hạng)
 llama.cpp nhân alpha / hạng, nên alpha = scale * hạng (20 * 16 = 320).
 Qwen3 không hoán vị trọng số q, k khi chuyển sang GGUF, nên bộ tinh chỉnh cho q, k không cần hoán vị.
 
-Cách chạy:  python chuyen_lora_gguf.py --nguon <thư mục vbhc_v1_8b> --ra <tệp .gguf>
+Cách chạy:
+  python aifb/chuyen_lora_gguf.py [--nguon <thư mục vbhc_v1_8b>] [--ra <tệp .gguf>]
+
+Biến môi trường hỗ trợ:
+  VBHC_LORA_NGUON   thư mục chứa bộ tinh chỉnh MLX (mặc định: mo_hinh/vbhc_v1_8b trong repo)
+  VBHC_LORA_RA      đường dẫn tệp .gguf đầu ra (mặc định: ./vbhc-v1-8b-lora.gguf)
 """
 from __future__ import annotations
 
@@ -18,6 +23,7 @@ import argparse
 import array
 import hashlib
 import json
+import os
 import struct
 import sys
 from pathlib import Path
@@ -184,9 +190,12 @@ def chuyen(nguon: Path, ra: Path) -> dict:
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--nguon", required=True)
-    ap.add_argument("--ra", required=True)
+    goc_repo = Path(__file__).resolve().parent.parent
+    ap = argparse.ArgumentParser(description="Chuyển bộ tinh chỉnh MLX VBHC sang LoRA GGUF cho llama.cpp.")
+    ap.add_argument("--nguon", default=os.environ.get("VBHC_LORA_NGUON") or str(goc_repo / "mo_hinh" / "vbhc_v1_8b"),
+                    help="Thư mục bộ tinh chỉnh MLX (mặc định: mo_hinh/vbhc_v1_8b hoặc biến VBHC_LORA_NGUON)")
+    ap.add_argument("--ra", default=os.environ.get("VBHC_LORA_RA") or str(Path.cwd() / "vbhc-v1-8b-lora.gguf"),
+                    help="Tệp LoRA GGUF đầu ra (mặc định: ./vbhc-v1-8b-lora.gguf hoặc biến VBHC_LORA_RA)")
     a = ap.parse_args()
-    print(json.dumps(chuyen(Path(a.nguon), Path(a.ra)), ensure_ascii=False))
+    print(json.dumps(chuyen(Path(a.nguon).resolve(), Path(a.ra).resolve()), ensure_ascii=False))
     sys.exit(0)

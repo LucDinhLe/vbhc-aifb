@@ -13,8 +13,8 @@ from __future__ import annotations
 import http.client
 import json
 import re
-import unicodedata
 import time
+import unicodedata
 
 
 def mau_qwen3(he: str, de: str) -> str:
@@ -126,7 +126,7 @@ def tao_lop(loi):
             return tl
 
         def hau_xu_ly(self, tho, cb):
-            # Sửa Quốc hiệu, Tiêu ngữ trước khi repo kiểm và chấm (anh Lực duyệt 13/12/2026).
+            # Sửa Quốc hiệu, Tiêu ngữ trước khi repo kiểm và chấm.
             return super().hau_xu_ly(sua_dau_trang(tho), cb)
 
         def trich_thong_tin(self, van_ban):

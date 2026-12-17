@@ -1,11 +1,21 @@
-"""A0 bước 1 · kiểm nhanh tiện ích Soạn thảo trên Windows (AI for Boss bản 26.9.42).
+"""A0 bước 1 · kiểm nhanh chạy VBHC qua llama-server (AI for Boss).
 
 Chạy llama-server với mô hình gốc Qwen3-8B Q4_K_M, lần lượt CÓ và KHÔNG có bộ tinh chỉnh VBHC (LoRA GGUF),
 soạn 3 đề, trích 3 đề, so với tệp Mac đã công bố trong repo. Ghi KET-QUA.json và KET-QUA.md vào thư mục --ra.
 Không sửa tệp nào của repo. Không gọi mạng ngoài 127.0.0.1.
 
-  python a0_kiem_nhanh.py --repo <vbhc-aifb> --server <llama-server.exe> --goc <Qwen3-8B-Q4_K_M.gguf>
-                          --lora <vbhc-v1-8b-lora.gguf> --ra <thư mục kết quả> --tam <thư mục tạm>
+Cách chạy:
+  python aifb/a0_kiem_nhanh.py --server <llama-server> --goc <Qwen3-8B-Q4_K_M.gguf>
+                               --lora <vbhc-v1-8b-lora.gguf> [--repo <vbhc-aifb>]
+                               [--ra <thư mục kết quả>] [--tam <thư mục tạm>]
+
+Biến môi trường hỗ trợ (dùng khi bỏ qua tham số dòng lệnh tương ứng):
+  VBHC_REPO          thư mục gốc kho vbhc (mặc định: thư mục cha của aifb/)
+  VBHC_LLAMA_SERVER  đường dẫn llama-server (mặc định: tìm llama-server trong PATH)
+  VBHC_MODEL_GOC     đường dẫn tệp mô hình gốc GGUF
+  VBHC_LORA_GGUF     đường dẫn tệp LoRA GGUF đã chuyển đổi
+  VBHC_KET_QUA       thư mục ghi kết quả (mặc định: ./ket_qua_a0_kiem_nhanh)
+  VBHC_TAM           thư mục ghi nhật ký tạm (mặc định: <temp>/vbhc-a0)
 """
 from __future__ import annotations
 
@@ -17,10 +27,12 @@ import os
 import platform
 import re
 import secrets
+import shutil
 import socket
 import statistics
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -78,9 +90,10 @@ class DoRam(threading.Thread):
                         kb = int(re.sub(r"\D", "", o[4]) or 0)
                         self.dinh_mb = max(self.dinh_mb, kb // 1024)
                 else:
-                    for dong in open(f"/proc/{self.pid}/status"):
-                        if dong.startswith("VmRSS:"):
-                            self.dinh_mb = max(self.dinh_mb, int(dong.split()[1]) // 1024)
+                    with open(f"/proc/{self.pid}/status", encoding="utf-8") as f:
+                        for dong in f:
+                            if dong.startswith("VmRSS:"):
+                                self.dinh_mb = max(self.dinh_mb, int(dong.split()[1]) // 1024)
             except Exception as e:   # đo RAM chỉ là số phụ, lỗi thì ghi rồi đo tiếp
                 in_ra("đo RAM lỗi:", type(e).__name__, str(e)[:100])
             time.sleep(3)
@@ -167,22 +180,45 @@ def thu_mau_chat(M, loi, MLib) -> str:
         return "không kiểm được: " + type(e).__name__ + " " + str(e)[:120]
 
 
+def chuan_hoa_tep(gia_tri: str, ten_co: str, bien_mt: str) -> str:
+    if not gia_tri:
+        raise SystemExit(f"Thiếu {ten_co}. Truyền qua {ten_co} hoặc đặt biến môi trường {bien_mt}.")
+    p = Path(gia_tri).expanduser().resolve()
+    if not p.is_file():
+        raise SystemExit(f"Không tìm thấy tệp cho {ten_co}: {p}")
+    return str(p)
+
+
 def main():
-    ap = argparse.ArgumentParser()
-    for k in ("repo", "server", "goc", "lora", "ra", "tam"):
-        ap.add_argument("--" + k, required=True)
+    here = Path(__file__).resolve().parent
+    goc_repo = here.parent
+    ap = argparse.ArgumentParser(description="A0 bước 1 · kiểm nhanh chạy VBHC qua llama-server.")
+    ap.add_argument("--repo", default=os.environ.get("VBHC_REPO") or str(goc_repo),
+                    help="Thư mục gốc kho vbhc (mặc định: thư mục cha của aifb/ hoặc VBHC_REPO)")
+    ap.add_argument("--server", default=os.environ.get("VBHC_LLAMA_SERVER") or shutil.which("llama-server") or "",
+                    help="Đường dẫn llama-server (hoặc biến VBHC_LLAMA_SERVER)")
+    ap.add_argument("--goc", default=os.environ.get("VBHC_MODEL_GOC", ""),
+                    help="Đường dẫn mô hình gốc GGUF (hoặc biến VBHC_MODEL_GOC)")
+    ap.add_argument("--lora", default=os.environ.get("VBHC_LORA_GGUF", ""),
+                    help="Đường dẫn tệp LoRA GGUF (hoặc biến VBHC_LORA_GGUF)")
+    ap.add_argument("--ra", default=os.environ.get("VBHC_KET_QUA") or str(Path.cwd() / "ket_qua_a0_kiem_nhanh"),
+                    help="Thư mục ghi kết quả (mặc định: ./ket_qua_a0_kiem_nhanh hoặc VBHC_KET_QUA)")
+    ap.add_argument("--tam", default=os.environ.get("VBHC_TAM") or str(Path(tempfile.gettempdir()) / "vbhc-a0"),
+                    help="Thư mục ghi nhật ký tạm (mặc định: <temp>/vbhc-a0 hoặc VBHC_TAM)")
     ap.add_argument("--ngl", type=int, default=0, help="số lớp đưa lên GPU (0 = chỉ CPU)")
     ap.add_argument("--no-mmap", action="store_true")
     ap.add_argument("--soan", default=",".join(SOAN))
     ap.add_argument("--trich", default=",".join(TRICH))
     ap.add_argument("--khong-doi-chung", action="store_true", help="bỏ lượt đối chứng không bộ tinh chỉnh")
     a = ap.parse_args()
+    a.server = chuan_hoa_tep(a.server, "--server", "VBHC_LLAMA_SERVER")
+    a.goc = chuan_hoa_tep(a.goc, "--goc", "VBHC_MODEL_GOC")
+    a.lora = chuan_hoa_tep(a.lora, "--lora", "VBHC_LORA_GGUF")
     ds_soan = [x for x in a.soan.split(",") if x]
     ds_trich = [x for x in a.trich.split(",") if x]
-    repo, ra, tam = Path(a.repo).resolve(), Path(a.ra).resolve(), Path(a.tam).resolve()
+    repo, ra, tam = Path(a.repo).expanduser().resolve(), Path(a.ra).expanduser().resolve(), Path(a.tam).expanduser().resolve()
     ra.mkdir(parents=True, exist_ok=True)
     tam.mkdir(parents=True, exist_ok=True)
-    here = Path(__file__).resolve().parent
     sys.path.insert(0, str(here))
     sys.path.insert(0, str(repo / "ban_soan_thao"))
     import loi   # loi tự chuyển thư mục làm việc về gốc repo
@@ -190,11 +226,13 @@ def main():
     import may_llama as MLib
     MayLlama = MLib.tao_lop(loi)
 
-    DE = {d["id"]: d for d in (json.loads(x) for x in open("m3/test_de.jsonl", encoding="utf-8"))}
+    with open("m3/test_de.jsonl", encoding="utf-8") as f:
+        DE = {d["id"]: d for d in (json.loads(x) for x in f)}
     DA = K1.nap("m3/test_dap_an.jsonl", None)
     p20, p21, v6 = K1.nap(K1.P20), K1.nap(K1.P21), K1.nap(K1.V6)
     kq = {"may": {"he_dieu_hanh": platform.platform(), "cpu": platform.processor(), "so_nhan_logic": os.cpu_count(), "ram_gb": ram_may_gb()},
-          "tep": {"goc": a.goc, "goc_byte": os.path.getsize(a.goc), "lora": a.lora, "lora_byte": os.path.getsize(a.lora), "server": a.server},
+          "tep": {"goc": Path(a.goc).name, "goc_byte": os.path.getsize(a.goc), "lora": Path(a.lora).name,
+                  "lora_byte": os.path.getsize(a.lora), "server": Path(a.server).name},
           "cau_hinh": {"ngl": a.ngl, "no_mmap": a.no_mmap, "soan": ds_soan, "trich": ds_trich},
           "co_lora": {}, "khong_lora": {}}
     try:
@@ -251,7 +289,8 @@ def main():
         C["ram_dinh_mb"] = mc.do_ram.dinh_mb
     finally:
         mc.tat()
-    json.dump(kq, open(ra / "KET-QUA.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    with open(ra / "KET-QUA.json", "w", encoding="utf-8") as tep:
+        json.dump(kq, tep, ensure_ascii=False, indent=1)
 
     # ---------- 2. KHÔNG bộ tinh chỉnh (đối chứng)
     if not a.khong_doi_chung:
@@ -278,7 +317,6 @@ def doi_chung(a, tam, ra, kq, MayLlama, DE, DA, K1, p20, v6, ds_trich):
         mc.tat()
 
 
-
 def ket_luan(kq, ra, khong_doi_chung):
     C, K = kq["co_lora"], kq["khong_lora"]
     n_t = len(C["trich"])
@@ -294,11 +332,12 @@ def ket_luan(kq, ra, khong_doi_chung):
         tieu_chi["Có bộ tinh chỉnh gần bản Mac hơn rõ so với không có"] = trung_co > trung_khong or C["doan_dau"]["giong_mac"] >= K["doan_dau"]["giong_mac"] + 0.1
     kq["ket_luan"] = {"tieu_chi": tieu_chi, "trich_trung": f"{trung_co}/{n_t}" + ("" if khong_doi_chung else f" (không bộ tinh chỉnh: {trung_khong}/{n_t})"),
                       "giong_soan_trung_binh": giong_tb, "dat": all(tieu_chi.values()),
-                      "ghi_chu": "Độ giống chữ bản soạn với bản Mac chỉ để tham khảo, không dùng làm tiêu chí (xem DANH-GIA-BUOC-1.md)."}
-    json.dump(kq, open(ra / "KET-QUA.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+                      "ghi_chu": "Độ giống chữ bản soạn với bản Mac chỉ để tham khảo, không dùng làm tiêu chí."}
+    with open(ra / "KET-QUA.json", "w", encoding="utf-8") as tep:
+        json.dump(kq, tep, ensure_ascii=False, indent=1)
 
     md = [f"# A0 bước 1 · kết quả kiểm nhanh ({time.strftime('%d/%m/%Y %H:%M')})", "",
-          f"**Kết luận sơ bộ: {'ĐẠT' if kq['ket_luan']['dat'] else 'CHƯA ĐẠT'}.** Claude đọc kỹ rồi mới quyết bước tiếp.", "",
+          f"**Kết luận sơ bộ: {'ĐẠT' if kq['ket_luan']['dat'] else 'CHƯA ĐẠT'}.**", "",
           f"Máy: {kq['may']['cpu']}, {kq['may']['so_nhan_logic']} luồng, RAM {kq['may']['ram_gb']} GB. llama-server: {kq['tep']['phien_ban_server'][-80:]}", "",
           "## Tiêu chí", ""] + [f"- {'Đạt' if v else 'Chưa đạt'}: {k}" for k, v in tieu_chi.items()] + [
           "", "## Soạn (có bộ tinh chỉnh)", "", "| Đề | Loại | Giây | Giống bản thô Mac | Lệch từ ký tự | Sạch / Mac | Viết tiếp |", "|---|---|---|---|---|---|---|"] + [
@@ -311,7 +350,7 @@ def ket_luan(kq, ra, khong_doi_chung):
           f"- Trích: sinh {C['toc_do_trich']['sinh_token_moi_giay']} token/giây, đọc lời nhắc {C['toc_do_trich']['doc_loi_nhac_token_moi_giay']} token/giây.",
           f"- Thời gian tới chữ đầu (giây): {C['toi_chu_dau_giay']}",
           f"- Mẫu chat tự dựng so với mẫu trong GGUF: {C['mau_chat']}", "",
-          "Bản soạn của Windows và bản Mac nằm cạnh nhau trong thư mục này (soan-*-windows.txt, soan-*-mac-p21.txt) để anh Lực xem bằng mắt."]
+          "Bản soạn của Windows và bản Mac nằm cạnh nhau trong thư mục này (soan-*-windows.txt, soan-*-mac-p21.txt) để đối chiếu trực tiếp."]
     (ra / "KET-QUA.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     in_ra("=== A0 bước 1:", "ĐẠT" if kq["ket_luan"]["dat"] else "CHƯA ĐẠT", json.dumps(kq["ket_luan"], ensure_ascii=False))
 

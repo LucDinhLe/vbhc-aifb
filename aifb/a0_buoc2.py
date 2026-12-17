@@ -1,12 +1,20 @@
-"""A0 bước 2 · đo tiện ích Soạn thảo trên Windows bằng bộ đề lớn, so với kết quả Mac đã công bố (AI for Boss bản 26.9.42).
+"""A0 bước 2 · đo chất lượng và tốc độ chạy VBHC qua llama-server bằng bộ đề lớn, so với kết quả Mac đã công bố (AI for Boss).
 
-Ba pha, mỗi pha một lần gọi (tiến trình riêng), ghi từng đề ra tệp JSONL nên dừng giữa chừng chạy lại sẽ làm tiếp:
+Ba pha và bước tổng hợp, mỗi pha một lần gọi (tiến trình riêng), ghi từng đề ra tệp JSONL nên dừng giữa chừng chạy lại sẽ làm tiếp:
   lich_su    41 đề soạn của m3 ở cấu hình lịch sử (chỉ mục cũ, sổ bộ máy v0), so với p20/p21 v6 (mốc Mac 34/40 bài sạch)
   trich      150 đề trích của m3, so với tệp v6, chấm bằng công thức T3 của scripts/cham_diem.py
   phat_hanh  153 đề m12 ở cấu hình định phát hành (chỉ mục mở rộng M11, sổ bộ máy v1.1), so với p20/p21 v6 m11
   tong_hop   đọc các tệp trên, viết BUOC-2.json và BUOC-2.md (không cần mô hình)
 Ngoài chỉ số của repo, đo thêm: quốc hiệu và tiêu ngữ viết đúng từng chữ, tỷ lệ dòng lặp lại trong bài.
 Không sửa tệp nào của repo. Chỉ gọi llama-server ở 127.0.0.1.
+
+Biến môi trường hỗ trợ (dùng khi bỏ qua tham số dòng lệnh tương ứng):
+  VBHC_REPO          thư mục gốc kho vbhc (mặc định: thư mục cha của aifb/)
+  VBHC_LLAMA_SERVER  đường dẫn llama-server (mặc định: tìm llama-server trong PATH)
+  VBHC_MODEL_GOC     đường dẫn tệp mô hình gốc GGUF
+  VBHC_LORA_GGUF     đường dẫn tệp LoRA GGUF đã chuyển đổi
+  VBHC_KET_QUA       thư mục ghi kết quả (mặc định: ./ket_qua_a0_buoc2)
+  VBHC_TAM           thư mục ghi nhật ký tạm (mặc định: <temp>/vbhc-a0)
 """
 from __future__ import annotations
 
@@ -14,8 +22,10 @@ import argparse
 import json
 import os
 import re
+import shutil
 import statistics
 import sys
+import tempfile
 import time
 import unicodedata
 from pathlib import Path
@@ -93,7 +103,8 @@ def pha_soan(a, ten, de_tep, dap_an_tep, mac20_tep, mac21_tep, ngoai_pham_vi):
     ra = Path(a.ra)
     tep = ra / f"{ten}.jsonl"
     xong = nap_jsonl(tep)
-    DE = [json.loads(x) for x in open(de_tep, encoding="utf-8")]
+    with open(de_tep, encoding="utf-8") as f:
+        DE = [json.loads(x) for x in f]
     DE = [d for d in DE if d["nhiem_vu"] == "T1"]
     if a.gioi_han:
         DE = DE[:a.gioi_han]
@@ -116,7 +127,8 @@ def pha_soan(a, ten, de_tep, dap_an_tep, mac20_tep, mac21_tep, ngoai_pham_vi):
                     cb = M.chuan_bi_soan(*truong, ngoai_pham_vi=ngoai_pham_vi)
                 except loi.TuChoi as e:
                     dong["tu_choi"] = str(e)[:200]
-                    o.write(json.dumps(dong, ensure_ascii=False) + "\n"); o.flush()
+                    o.write(json.dumps(dong, ensure_ascii=False) + "\n")
+                    o.flush()
                     K.in_ra(f"{ten} {i} từ chối: {str(e)[:120]}")
                     continue
                 truoc = len(M.do)
@@ -133,7 +145,8 @@ def pha_soan(a, ten, de_tep, dap_an_tep, mac20_tep, mac21_tep, ngoai_pham_vi):
                     "mac": None if mac_hx is None else {"sach": mac_hx["sach"], **chi_so_ban(loi, cham_diem, m21.get(i, mac_hx["ban_nhap"]), cb, G)},
                     "tra_loi": r["ban_nhap"],
                 })
-                o.write(json.dumps(dong, ensure_ascii=False) + "\n"); o.flush()
+                o.write(json.dumps(dong, ensure_ascii=False) + "\n")
+                o.flush()
                 K.in_ra(f"{ten} {n}/{len(con)} {i} {truong[0]} {r['giay']}s sạch={r['sach']} quốc hiệu={win['quoc_hieu_dung']} lặp={win['ty_le_lap']} điểm={win['diem_T1']}")
     finally:
         mc.tat()
@@ -152,7 +165,8 @@ def pha_trich(a):
     ra = Path(a.ra)
     tep = ra / "trich.jsonl"
     xong = nap_jsonl(tep)
-    DE = [json.loads(x) for x in open("m3/test_de.jsonl", encoding="utf-8")]
+    with open("m3/test_de.jsonl", encoding="utf-8") as f:
+        DE = [json.loads(x) for x in f]
     DE = [d for d in DE if d["nhiem_vu"] == "T3"]
     if a.gioi_han:
         DE = DE[:a.gioi_han]
@@ -172,7 +186,8 @@ def pha_trich(a):
                 cw, cm = cham_diem.cham(r["tho"], DA[i]), cham_diem.cham(v6.get(i, ""), DA[i])
                 dong = {"id": i, "giay": r["giay"], "trung_mac": r["tho"] == v6.get(i), "du_4_truong": r["truong"] is not None,
                         "win": {k: round(v, 3) for k, v in cw.items()}, "mac": {k: round(v, 3) for k, v in cm.items()}, "tra_loi": r["tho"]}
-                o.write(json.dumps(dong, ensure_ascii=False) + "\n"); o.flush()
+                o.write(json.dumps(dong, ensure_ascii=False) + "\n")
+                o.flush()
                 if n % 10 == 0 or n == len(con):
                     K.in_ra(f"trich {n}/{len(con)}")
     finally:
@@ -228,7 +243,8 @@ def tong_hop(a):
         cong["Trích: đủ 4 trường 150/150"] = T["du_4_truong"] == T["n"]
     kq["cong"] = cong
     kq["dat"] = bool(cong) and all(cong.values())
-    json.dump(kq, open(ra / "BUOC-2.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    with open(ra / "BUOC-2.json", "w", encoding="utf-8") as tep:
+        json.dump(kq, tep, ensure_ascii=False, indent=1)
 
     def bang(t, ten):
         if not t:
@@ -244,7 +260,7 @@ def tong_hop(a):
                 f"dưới 3 phút {t['duoi_3_phut']}/{t['n_nong']}, dưới 4 phút {t['duoi_4_phut']}/{t['n_nong']}. "
                 f"Sinh {t['toc_do_sinh_trung_vi']} token/giây, chờ chữ đầu {t['toi_chu_dau_trung_vi']} giây. Viết tiếp \"Nơi nhận\": {t['viet_tiep']} bài.", ""]
     md = [f"# A0 bước 2 · kết quả ({time.strftime('%d/%m/%Y %H:%M')})", "",
-          f"**Cổng A0: {'QUA' if kq['dat'] else 'CHƯA QUA hoặc chưa đủ pha'}.** Claude đọc kỹ rồi báo anh Lực.", "", "## Cổng", ""]
+          f"**Cổng A0: {'QUA' if kq['dat'] else 'CHƯA QUA hoặc chưa đủ pha'}.**", "", "## Cổng", ""]
     md += [f"- {'Đạt' if v else 'Chưa đạt'}: {k}" for k, v in cong.items()] or ["- Chưa đủ dữ liệu để xét cổng."]
     md += [""] + bang(L4, "Cấu hình lịch sử, 40 đề bốn loại hỗ trợ") + bang(kq["phat_hanh"], "Cấu hình phát hành, bộ đề m12")
     if T:
@@ -254,24 +270,47 @@ def tong_hop(a):
     print("\n".join(md), flush=True)
 
 
+def chuan_hoa_tep(gia_tri: str, ten_co: str, bien_mt: str) -> str:
+    if not gia_tri:
+        raise SystemExit(f"Thiếu {ten_co}. Truyền qua {ten_co} hoặc đặt biến môi trường {bien_mt}.")
+    p = Path(gia_tri).expanduser().resolve()
+    if not p.is_file():
+        raise SystemExit(f"Không tìm thấy tệp cho {ten_co}: {p}")
+    return str(p)
+
+
 def main():
-    ap = argparse.ArgumentParser()
+    here = Path(__file__).resolve().parent
+    goc_repo = here.parent
+    ap = argparse.ArgumentParser(description="A0 bước 2 · đo bộ đề lớn VBHC qua llama-server.")
     ap.add_argument("pha", choices=("lich_su", "trich", "phat_hanh", "tong_hop"))
-    for k in ("repo", "ra"):
-        ap.add_argument("--" + k, required=True)
-    for k in ("server", "goc", "lora", "tam"):
-        ap.add_argument("--" + k, default="")
+    ap.add_argument("--repo", default=os.environ.get("VBHC_REPO") or str(goc_repo),
+                    help="Thư mục gốc kho vbhc (mặc định: thư mục cha của aifb/ hoặc VBHC_REPO)")
+    ap.add_argument("--ra", default=os.environ.get("VBHC_KET_QUA") or str(Path.cwd() / "ket_qua_a0_buoc2"),
+                    help="Thư mục ghi kết quả (mặc định: ./ket_qua_a0_buoc2 hoặc VBHC_KET_QUA)")
+    ap.add_argument("--server", default=os.environ.get("VBHC_LLAMA_SERVER") or shutil.which("llama-server") or "",
+                    help="Đường dẫn llama-server (hoặc biến VBHC_LLAMA_SERVER)")
+    ap.add_argument("--goc", default=os.environ.get("VBHC_MODEL_GOC", ""),
+                    help="Đường dẫn mô hình gốc GGUF (hoặc biến VBHC_MODEL_GOC)")
+    ap.add_argument("--lora", default=os.environ.get("VBHC_LORA_GGUF", ""),
+                    help="Đường dẫn tệp LoRA GGUF (hoặc biến VBHC_LORA_GGUF)")
+    ap.add_argument("--tam", default=os.environ.get("VBHC_TAM") or str(Path(tempfile.gettempdir()) / "vbhc-a0"),
+                    help="Thư mục ghi nhật ký tạm (mặc định: <temp>/vbhc-a0 hoặc VBHC_TAM)")
     ap.add_argument("--ngl", type=int, default=0)
     ap.add_argument("--no-mmap", action="store_true")
     ap.add_argument("--gioi-han", type=int, default=0)
     a = ap.parse_args()
-    a.ra = str(Path(a.ra).resolve())
-    a.tam = str(Path(a.tam).resolve()) if a.tam else a.ra
+    a.repo = str(Path(a.repo).expanduser().resolve())
+    a.ra = str(Path(a.ra).expanduser().resolve())
+    a.tam = str(Path(a.tam).expanduser().resolve())
     Path(a.ra).mkdir(parents=True, exist_ok=True)
     Path(a.tam).mkdir(parents=True, exist_ok=True)
     if a.pha == "tong_hop":
         tong_hop(a)
         return
+    a.server = chuan_hoa_tep(a.server, "--server", "VBHC_LLAMA_SERVER")
+    a.goc = chuan_hoa_tep(a.goc, "--goc", "VBHC_MODEL_GOC")
+    a.lora = chuan_hoa_tep(a.lora, "--lora", "VBHC_LORA_GGUF")
     giu_may_thuc()
     if a.pha == "lich_su":
         pha_soan(a, "lich_su", "m3/test_de.jsonl", "m3/test_dap_an.jsonl",

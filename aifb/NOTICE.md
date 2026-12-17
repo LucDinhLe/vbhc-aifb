@@ -1,14 +1,57 @@
-# Phần thêm của AI for Boss trên nhánh `aifb`
+# Thông báo thay đổi và ghi nguồn (NOTICE)
 
-Nhánh này là bản fork có quản lý của [nclamvn/vbhc-benchmark](https://github.com/nclamvn/vbhc-benchmark) (tác giả anh Lâm), dùng cho tiện ích Soạn thảo văn bản hành chính chạy trên máy của AI for Boss. Mã giữ giấy phép Apache 2.0, dữ liệu giữ CC BY 4.0 như repo gốc. Nhánh `main` chỉ để khớp repo gốc.
+Nhánh `aifb` của kho fork `LucDinhLe/vbhc-aifb` xây dựng trên nền kho gốc `nclamvn/vbhc-benchmark` tại commit `19481ff` (QĐ-55).
 
-## Đã thêm hoặc sửa so với repo gốc (commit `19481ff`)
+## 1. Nguồn gốc và tác giả gốc
 
-- `scripts/chan_lap.py`: bộ chặn lặp bắt thêm lặp liền dòng, lặp xen kẽ, lặp đánh số, lặp khung; có ca âm chống cắt nhầm văn bản hành chính hợp lệ (`scripts/thu/thu_rang_chan_lap.py`).
-- `ban_soan_thao/loi.py`: sau khi cắt lặp hoặc bản cụt vì hết token, viết tiếp đúng phần còn thiếu (các Điều, Nơi nhận, người ký) mà không lặp lại đoạn đã có (`scripts/thu/thu_rang_viet_tiep.py`).
-- `aifb/a0/may_llama.py`: lớp `MayLlama` chạy mô hình qua `llama-server` (llama.cpp) thay cho MLX, để chạy trên Windows; sửa cứng Quốc hiệu và Tiêu ngữ ở phần đầu văn bản.
-- `aifb/a0/chuyen_lora_gguf.py`: chuyển bộ tinh chỉnh MLX `mo_hinh/vbhc_v1_8b` sang LoRA GGUF (chỉ dùng thư viện chuẩn, kiểm SHA-256, alpha 320).
-- `aifb/a0/a0_kiem_nhanh.py`, `aifb/a0/a0_buoc2.py`: bộ đo A0 trên Windows, so với kết quả Mac đã công bố.
-- `aifb/a0/KET-QUA-BUOC-5-WINDOWS.md`: kết quả đo ngày 14 và 15/12/2026, Qwen3-8B Q4_K_M kèm bộ tinh chỉnh trên GPU tích hợp Intel Arc (Vulkan).
+- **Dự án gốc:** VBHC (Bộ dữ liệu, bộ đánh giá, mô hình và Bàn soạn thảo văn bản hành chính tiếng Việt) của tác giả **Nguyễn Cảnh Lâm** (`https://github.com/nclamvn/vbhc-benchmark`).
+- **Bộ tinh chỉnh gốc trên Hugging Face:** `nclam/vbhc-v1-8b` (bản MLX, trùng `mo_hinh/vbhc_v1_8b/` trong kho).
+- **Bộ dữ liệu gốc trên Hugging Face:** `nclam/vbhc`.
+- **Mô hình nền:** Qwen3-8B của Alibaba Cloud (8,2 tỷ tham số, giấy phép Apache 2.0).
 
-Các thay đổi do ChatGPT (Codex) và Gemini (Antigravity) làm theo phiếu, Claude kiểm và gộp, anh Lê Đình Lực duyệt.
+## 2. Phần do AI for Boss sửa trên tệp của tác giả gốc
+
+Mọi chỉnh sửa trên tệp của kho gốc đều giữ nguyên giấy phép Apache 2.0:
+
+- `scripts/chan_lap.py` (các commit S1, S1b, S1c): mở rộng bộ phát hiện lặp khối cho bản chạy lượng tử hoá Q4 trên `llama.cpp` (bắt lặp không có dòng trống, lặp xen kẽ, lặp đánh số, lặp khung, chặn lặp ngược); bổ sung điều kiện tránh cắt nhầm tiêu đề cột bảng lặp nhiều trang và câu đơn lặp ở các mục khác nhau.
+- `ban_soan_thao/loi.py` (các commit S1b, S1c): bổ sung cơ chế viết tiếp phần còn thiếu sau khi bộ chặn lặp cắt giữa bài hoặc khi bản nháp bị cụt do chạm giới hạn token (`de_viet_tiep`, `viet_tiep_sau_cat`), khử dòng trùng đầu khi ghép, chạy lại `chan_lap.cat_lap` trên toàn văn ghép và giữ bước chốt "Nơi nhận" làm dự phòng.
+
+## 3. Phần do AI for Boss thêm mới
+
+Mọi tệp thêm mới dưới đây được phát hành theo giấy phép Apache 2.0 như kho gốc:
+
+- `scripts/thu/thu_rang_chan_lap.py`: bộ phép thử không cần mô hình cho bộ chặn lặp mở rộng trong `scripts/chan_lap.py`.
+- `scripts/thu/thu_rang_viet_tiep.py`: bộ phép thử không cần mô hình cho luồng viết tiếp sau cắt lặp và bản cụt token trong `ban_soan_thao/loi.py`.
+- `aifb/may_llama.py`: lớp `MayLlama` kế thừa `ban_soan_thao/loi.py::May` để gọi `llama-server` qua `127.0.0.1` kèm khoá API, và hàm `sua_dau_trang` sửa cứng Quốc hiệu, Tiêu ngữ ở phần đầu văn bản.
+- `aifb/chuyen_lora_gguf.py`: công cụ chuyển bộ tinh chỉnh MLX sang định dạng LoRA GGUF v3 cho `llama.cpp`.
+- `aifb/a0_kiem_nhanh.py`: tập lệnh đo A0 bước 1 (kiểm nhanh 3 đề soạn, 3 đề trích, đối chứng không LoRA).
+- `aifb/a0_buoc2.py`: tập lệnh đo A0 bước 2 (cấu hình lịch sử m3, trích 150 đề m3, cấu hình phát hành m12 và tổng hợp cổng A0).
+- `aifb/README.md` và `aifb/NOTICE.md`.
+
+## 4. Đánh dấu tệp LoRA GGUF đã chuyển đổi
+
+Tệp LoRA GGUF tạo ra bằng `aifb/chuyen_lora_gguf.py` (ví dụ `vbhc-v1-8b-lora.gguf`) là **tệp đã chuyển đổi** (converted artifact) từ bộ tinh chỉnh MLX gốc `nclam/vbhc-v1-8b` (`mo_hinh/vbhc_v1_8b/adapters.safetensors`, SHA-256 `85853165274940347d555724e8afc76290c77e6cdb79679b7baff322b6c649eb`).
+
+- Thay đổi khi chuyển đổi: chuyển vị trọng số `lora_a`, `lora_b` từ bố cục MLX sang bố cục GGUF v3 cho `llama.cpp`, giữ kiểu dữ liệu F32, đặt `adapter.lora.alpha = 320.0` (tương ứng `scale * rank = 20 * 16`), ghi siêu dữ liệu nguồn trong phần đầu tệp GGUF.
+- Giấy phép của tệp đã chuyển đổi: **Apache 2.0**, giữ nguyên giấy phép và ghi nguồn của `nclam/vbhc-v1-8b` và mô hình nền Qwen3-8B.
+- Kho mã nguồn này không lưu trữ tệp `.gguf` hay mô hình nhị phân.
+
+## 5. Giấy phép mã nguồn, dữ liệu và thành phần bên thứ ba
+
+### Mã nguồn
+Toàn bộ mã nguồn trong kho gốc và phần mở rộng của AI for Boss tuân theo giấy phép **Apache License, Version 2.0** (toàn văn ở tệp `LICENSE` tại thư mục gốc của kho).
+
+### Dữ liệu
+Dữ liệu do dự án VBHC tạo ra tuân theo giấy phép **Creative Commons Attribution 4.0 International (CC BY 4.0)** (toàn văn và quy định chi tiết ở tệp `LICENSE-DATA.md` tại thư mục gốc của kho). Khi sử dụng lại dữ liệu, giữ đầy đủ ghi nguồn sau:
+
+- Dự án VBHC: "Bộ dữ liệu văn bản hành chính VBHC (Nguyễn Cảnh Lâm, 2026), CC BY 4.0".
+- Các cổng thông tin nguồn theo quy chế từng cổng:
+  - `vanban.chinhphu.vn`, `datafiles.chinhphu.vn`: "Nguồn: Cổng Thông tin điện tử Chính phủ" hoặc "www.chinhphu.vn".
+  - `thainguyen.gov.vn`: "Nguồn: Cổng Thông tin điện tử tỉnh Thái Nguyên".
+  - `hungyen.gov.vn`: "Nguồn: Cổng Thông tin điện tử tỉnh Hưng Yên".
+  - `tracuuvanban.quangtri.gov.vn`: "Nguồn: Hệ thống tra cứu văn bản tỉnh Quảng Trị".
+- Chỉ mục viện dẫn mở rộng (`m11/`): sử dụng dữ liệu từ `th1nhng0/vietnamese-legal-documents` (Thịnh Ngô, nguồn `vbpl.vn` của Bộ Tư pháp), giấy phép CC BY 4.0.
+- Quy định về thông tin cá nhân: toàn văn công khai đã được che thông tin cá nhân của người dân; người dùng lại không được tìm cách khôi phục thông tin đã che.
+
+### Bộ chạy bên thứ ba (ngoài kho)
+`llama-server` thuộc dự án `llama.cpp`, phát hành theo giấy phép **MIT**, được tải và chạy riêng ngoài kho này.
