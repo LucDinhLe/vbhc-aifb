@@ -4,17 +4,31 @@ Phần thêm của AI for Boss cho repo vbhc-benchmark, giấy phép Apache 2.0 
 Kế thừa lớp May của ban_soan_thao/loi.py: giữ nguyên đường soạn, viết tiếp "Nơi nhận", hậu kiểm, chọn ứng viên và trích.
 Chỉ thay ba chỗ dùng mlx_lm:
   _loi              dựng lời nhắc theo mẫu chat Qwen3, tắt suy nghĩ (trùng apply_chat_template(..., enable_thinking=False))
-  _sinh             sinh chữ qua /completion, có chặn lặp khối như bản Mac, phạt lặp 1,1 trên 64 token
-  trich_thong_tin   giải mã tham lam, không phạt lặp, tối đa 320 token
+  _sinh             sinh chữ qua /completion (stream: true), có chặn lặp khối như bản Mac, phạt lặp 1,1 trên 64 token
+  trich_thong_tin   giải mã tham lam qua /completion (stream: true, gom chữ), không phạt lặp, tối đa 320 token
+Hỗ trợ cờ dừng (threading.Event) và hạn socket 0,25 giây để dừng dưới 2 giây ở mọi pha.
 Chỉ gọi 127.0.0.1 kèm khoá API do bên khởi chạy llama-server cấp.
 """
 from __future__ import annotations
 
-import http.client
 import json
 import re
+import socket
+import threading
 import time
 import unicodedata
+
+
+HAN_SOCKET = 0.25       # hạn đọc/ghi và mỗi lần thử mở kết nối (giây)
+HAN_KET_NOI = 5.0       # tổng hạn thử mở kết nối (giây)
+
+
+class DaDung(Exception):
+    """Ném ra khi cờ dừng được bật trong lúc gọi llama-server."""
+
+    def __init__(self, toan_van: str = ""):
+        super().__init__("Đã dừng theo yêu cầu.")
+        self.toan_van = toan_van
 
 
 def mau_qwen3(he: str, de: str) -> str:
@@ -40,36 +54,370 @@ def sua_dau_trang(van_ban: str, so_dong: int = 12) -> str:
     return "\n".join(dong)
 
 
+class _PhienHttp:
+    """Phiên HTTP/1.1 tối giản trên socket thô với hạn 0,25 giây và kiểm cờ dừng liên tục.
+
+    Dùng socket trực tiếp thay cho http.client để chịu được TimeoutError lặp lại ở cả pha chờ
+    tiêu đề HTTP (khi llama-server đang đọc lời nhắc) lẫn pha đọc luồng SSE mà không hỏng bộ đệm.
+    """
+
+    def __init__(
+        self,
+        may_chu: str,
+        cong: int,
+        co_dung: threading.Event,
+        han_socket: float = HAN_SOCKET,
+        han_ket_noi: float = HAN_KET_NOI,
+        dang_ky_sock=None,
+    ):
+        self.may_chu = may_chu
+        self.cong = cong
+        self.co_dung = co_dung
+        self.han_socket = han_socket
+        self.han_ket_noi = han_ket_noi
+        self._dang_ky_sock = dang_ky_sock
+        self.sock: socket.socket | None = None
+        self._buf = bytearray()
+        self.status = 0
+        self.headers: dict[str, str] = {}
+        self._chunked = False
+        self._content_length: int | None = None
+        self._da_doc = 0
+        self._chunk_con = 0
+        self._chunk_het = False
+        self._chunk_can_crlf = False
+        self._than_buf = bytearray()
+
+    def _kiem_dung(self):
+        if self.co_dung.is_set():
+            self.dong()
+            raise DaDung()
+
+    def ket_noi(self):
+        self._kiem_dung()
+        het_han = time.monotonic() + self.han_ket_noi
+        loi_cuoi: Exception | None = None
+        while True:
+            self._kiem_dung()
+            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            s.settimeout(self.han_socket)
+            self.sock = s
+            if self._dang_ky_sock:
+                self._dang_ky_sock(s)
+            try:
+                s.connect((self.may_chu, self.cong))
+                return
+            except TimeoutError as e:
+                loi_cuoi = e
+                self._dong_rieng(s)
+                self._kiem_dung()
+                if time.monotonic() >= het_han:
+                    raise TimeoutError(f"Quá hạn kết nối {self.may_chu}:{self.cong}") from loi_cuoi
+            except OSError:
+                self._dong_rieng(s)
+                self._kiem_dung()
+                raise
+
+    def _dong_rieng(self, s: socket.socket | None):
+        if s is not None:
+            try:
+                s.close()
+            except OSError:
+                pass
+        if self.sock is s:
+            self.sock = None
+            if self._dang_ky_sock:
+                self._dang_ky_sock(None)
+
+    def dong(self):
+        s = self.sock
+        self.sock = None
+        if self._dang_ky_sock:
+            self._dang_ky_sock(None)
+        if s is not None:
+            try:
+                s.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            try:
+                s.close()
+            except OSError:
+                pass
+
+    def _gui_het(self, du_lieu: bytes):
+        view = memoryview(du_lieu)
+        da_gui = 0
+        tong = len(du_lieu)
+        while da_gui < tong:
+            self._kiem_dung()
+            s = self.sock
+            if s is None:
+                self._kiem_dung()
+                raise OSError("Socket đã đóng.")
+            try:
+                n = s.send(view[da_gui:])
+                if n == 0:
+                    raise ConnectionResetError("Kết nối bị đóng khi gửi yêu cầu.")
+                da_gui += n
+            except TimeoutError:
+                self._kiem_dung()
+                continue
+            except OSError:
+                self._kiem_dung()
+                raise
+
+    def _nhan_them(self, han_tong: float | None = None) -> bytes:
+        while True:
+            self._kiem_dung()
+            s = self.sock
+            if s is None:
+                self._kiem_dung()
+                return b""
+            try:
+                return s.recv(4096)
+            except TimeoutError:
+                self._kiem_dung()
+                if han_tong is not None and time.monotonic() >= han_tong:
+                    raise TimeoutError("Hết hạn chờ phản hồi từ llama-server.")
+                continue
+            except OSError:
+                self._kiem_dung()
+                raise
+
+    def gui_yeu_cau(self, phuong_thuc: str, duong: str, khoa: str, than: dict | None = None, han_tieu_de: float | None = None):
+        noi = b""
+        dau = [
+            f"{phuong_thuc} {duong} HTTP/1.1",
+            f"Host: {self.may_chu}:{self.cong}",
+            f"Authorization: Bearer {khoa}",
+            "Connection: close",
+        ]
+        if than is not None:
+            noi = json.dumps(than, ensure_ascii=False).encode("utf-8")
+            dau.append("Content-Type: application/json")
+            dau.append(f"Content-Length: {len(noi)}")
+        else:
+            dau.append("Content-Length: 0")
+        yeu_cau = ("\r\n".join(dau) + "\r\n\r\n").encode("ascii") + noi
+        self._gui_het(yeu_cau)
+        self._doc_tieu_de(han_tieu_de)
+
+    def _doc_tieu_de(self, han_tieu_de: float | None = None):
+        han_tong = (time.monotonic() + han_tieu_de) if han_tieu_de is not None else None
+        while True:
+            idx = self._buf.find(b"\r\n\r\n")
+            if idx != -1:
+                phan_dau = bytes(self._buf[:idx])
+                del self._buf[:idx + 4]
+                break
+            manh = self._nhan_them(han_tong)
+            if not manh:
+                self._kiem_dung()
+                raise ConnectionError("llama-server đóng kết nối trước khi gửi tiêu đề HTTP.")
+            self._buf.extend(manh)
+            if len(self._buf) > 65536:
+                raise RuntimeError("Tiêu đề HTTP từ llama-server quá lớn.")
+
+        dong = phan_dau.decode("iso-8859-1", errors="replace").split("\r\n")
+        if not dong:
+            raise RuntimeError("Phản hồi HTTP rỗng từ llama-server.")
+        phan_trang_thai = dong[0].split(" ", 2)
+        if len(phan_trang_thai) < 2 or not phan_trang_thai[1].isdigit():
+            raise RuntimeError(f"Dòng trạng thái HTTP không hợp lệ: {dong[0]!r}")
+        self.status = int(phan_trang_thai[1])
+        self.headers = {}
+        for d in dong[1:]:
+            if ":" in d:
+                k, v = d.split(":", 1)
+                self.headers[k.strip().lower()] = v.strip()
+        te = self.headers.get("transfer-encoding", "").lower()
+        self._chunked = "chunked" in te
+        cl = self.headers.get("content-length")
+        self._content_length = int(cl) if (cl and cl.isdigit() and not self._chunked) else None
+
+    def _giai_ma_chunk(self) -> bool:
+        """Giải mã dữ liệu trong self._buf sang self._than_buf. Trả True nếu còn cần đọc thêm từ mạng."""
+        while True:
+            if self._chunk_het:
+                return False
+            if self._chunk_can_crlf:
+                if len(self._buf) < 2:
+                    return True
+                if self._buf[:2] == b"\r\n":
+                    del self._buf[:2]
+                elif self._buf[:1] == b"\n":
+                    del self._buf[:1]
+                self._chunk_can_crlf = False
+            if self._chunk_con > 0:
+                if not self._buf:
+                    return True
+                lay = min(self._chunk_con, len(self._buf))
+                self._than_buf.extend(self._buf[:lay])
+                del self._buf[:lay]
+                self._chunk_con -= lay
+                if self._chunk_con == 0:
+                    self._chunk_can_crlf = True
+                continue
+            nl = self._buf.find(b"\r\n")
+            if nl == -1:
+                return True
+            dong_kich_thuoc = bytes(self._buf[:nl]).split(b";", 1)[0].strip()
+            del self._buf[:nl + 2]
+            if not dong_kich_thuoc:
+                continue
+            try:
+                kich = int(dong_kich_thuoc, 16)
+            except ValueError as e:
+                raise RuntimeError(f"Kích thước chunk HTTP không hợp lệ: {dong_kich_thuoc!r}") from e
+            if kich == 0:
+                self._chunk_het = True
+                return False
+            self._chunk_con = kich
+
+    def _nap_than(self, han_tong: float | None = None) -> bool:
+        """Nạp thêm byte thân đã giải mã vào self._than_buf. Trả False khi đã hết thân."""
+        if self._chunked:
+            if self._chunk_het:
+                return False
+            can_them = self._giai_ma_chunk()
+            if self._than_buf:
+                return True
+            if not can_them:
+                return False
+            while not self._than_buf and not self._chunk_het:
+                manh = self._nhan_them(han_tong)
+                if not manh:
+                    return False
+                self._buf.extend(manh)
+                self._giai_ma_chunk()
+            return bool(self._than_buf)
+
+        # Không chunked
+        if self._buf:
+            if self._content_length is not None:
+                con = self._content_length - self._da_doc
+                if con <= 0:
+                    return False
+                lay = min(con, len(self._buf))
+                self._than_buf.extend(self._buf[:lay])
+                del self._buf[:lay]
+                self._da_doc += lay
+            else:
+                self._than_buf.extend(self._buf)
+                self._da_doc += len(self._buf)
+                self._buf.clear()
+            return True
+
+        if self._content_length is not None and self._da_doc >= self._content_length:
+            return False
+        manh = self._nhan_them(han_tong)
+        if not manh:
+            return False
+        if self._content_length is not None:
+            con = self._content_length - self._da_doc
+            manh = manh[:con]
+        self._than_buf.extend(manh)
+        self._da_doc += len(manh)
+        return True
+
+    def doc_dong(self, han_tong: float | None = None) -> bytes:
+        """Đọc một dòng kết thúc bằng \\n (hoặc phần còn lại tới EOF)."""
+        while True:
+            self._kiem_dung()
+            idx = self._than_buf.find(b"\n")
+            if idx != -1:
+                dong = bytes(self._than_buf[:idx + 1])
+                del self._than_buf[:idx + 1]
+                return dong
+            if not self._nap_than(han_tong):
+                if self._than_buf:
+                    dong = bytes(self._than_buf)
+                    self._than_buf.clear()
+                    return dong
+                return b""
+
+    def doc_het(self, gioi_han: int | None = None, han_tong: float | None = None) -> bytes:
+        while True:
+            self._kiem_dung()
+            if gioi_han is not None and len(self._than_buf) >= gioi_han:
+                return bytes(self._than_buf[:gioi_han])
+            if not self._nap_than(han_tong):
+                return bytes(self._than_buf)
+
+
 def tao_lop(loi):
     """Trả lớp MayLlama gắn với mô-đun loi đã nạp (loi tự đổi thư mục làm việc khi nạp, nên bên gọi nạp trước)."""
 
     class MayLlama(loi.May):
-        def __init__(self, cong: int, khoa: str, may_chu: str = "127.0.0.1"):
+        def __init__(
+            self,
+            cong: int,
+            khoa: str,
+            may_chu: str = "127.0.0.1",
+            co_dung: threading.Event | None = None,
+            han_socket: float = HAN_SOCKET,
+            han_ket_noi: float = HAN_KET_NOI,
+        ):
             loi.Loi.__init__(self)
             self.may_chu, self.cong, self.khoa = may_chu, cong, khoa
+            self.co_dung = co_dung if co_dung is not None else threading.Event()
+            self.han_socket = han_socket
+            self.han_ket_noi = han_ket_noi
+            self._khoa_sock = threading.Lock()
+            self._sock_hien_tai: socket.socket | None = None
             self.do: list[dict] = []   # số đo từng lần gọi mô hình
 
-        # ---------- gọi llama-server
-        def _mo(self, duong: str, than: dict | None = None):
-            c = http.client.HTTPConnection(self.may_chu, self.cong, timeout=3600)
-            dau = {"Authorization": f"Bearer {self.khoa}"}
-            if than is None:
-                c.request("GET", duong, headers=dau)
-            else:
-                dau["Content-Type"] = "application/json"
-                c.request("POST", duong, body=json.dumps(than, ensure_ascii=False).encode("utf-8"), headers=dau)
-            r = c.getresponse()
-            return c, r
+        def _dang_ky_sock(self, s: socket.socket | None):
+            with self._khoa_sock:
+                self._sock_hien_tai = s
 
-        def goi_json(self, duong: str, than: dict | None = None):
-            c, r = self._mo(duong, than)
+        def xoa_co_dung(self):
+            self.co_dung.clear()
+
+        def dung(self):
+            """Bật cờ dừng và đóng ngay socket đang mở để vòng đọc thoát ngay lập tức."""
+            self.co_dung.set()
+            with self._khoa_sock:
+                s = self._sock_hien_tai
+            if s is not None:
+                try:
+                    s.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+                try:
+                    s.close()
+                except OSError:
+                    pass
+
+        # ---------- gọi llama-server
+        def _mo(self, duong: str, than: dict | None = None, han_tieu_de: float | None = None) -> _PhienHttp:
+            phien = _PhienHttp(
+                self.may_chu,
+                self.cong,
+                self.co_dung,
+                han_socket=self.han_socket,
+                han_ket_noi=self.han_ket_noi,
+                dang_ky_sock=self._dang_ky_sock,
+            )
             try:
-                noi = r.read()
-                if r.status != 200:
-                    raise RuntimeError(f"llama-server {duong} trả {r.status}: {noi[:300]!r}")
+                phien.ket_noi()
+                phuong_thuc = "GET" if than is None else "POST"
+                phien.gui_yeu_cau(phuong_thuc, duong, self.khoa, than, han_tieu_de=han_tieu_de)
+                return phien
+            except BaseException:
+                phien.dong()
+                raise
+
+        def goi_json(self, duong: str, than: dict | None = None, han_tong: float | None = None):
+            phien = self._mo(duong, than, han_tieu_de=han_tong)
+            try:
+                han = (time.monotonic() + han_tong) if han_tong is not None else None
+                noi = phien.doc_het(han_tong=han)
+                if phien.status != 200:
+                    raise RuntimeError(f"llama-server {duong} trả {phien.status}: {noi[:300]!r}")
                 return json.loads(noi)
             finally:
-                c.close()
+                phien.dong()
 
         # ---------- ba chỗ thay cho mlx_lm
         def _loi(self, de):
@@ -82,24 +430,30 @@ def tao_lop(loi):
                 than.update(temperature=nhiet_do, top_p=0.9, top_k=0, min_p=0.0)
             else:
                 than.update(temperature=0.0, top_k=1)
+            self._cat_lap = False
             t0 = time.time()
             dau = None
             tl = ""
             lan = 0.0
             cat_lap = False
             thoi = {}
-            c, r = self._mo("/completion", than)
+            phien = None
             try:
-                if r.status != 200:
-                    raise RuntimeError(f"llama-server /completion trả {r.status}: {r.read()[:300]!r}")
+                phien = self._mo("/completion", than)
+                if phien.status != 200:
+                    noi_loi = phien.doc_het(gioi_han=4096)
+                    raise RuntimeError(f"llama-server /completion trả {phien.status}: {noi_loi[:300]!r}")
                 while True:
-                    dong = r.readline()
+                    dong = phien.doc_dong()
                     if not dong:
                         break
                     dong = dong.strip()
                     if not dong.startswith(b"data:"):
                         continue
-                    d = json.loads(dong[5:])
+                    phan = dong[5:].strip()
+                    if not phan or phan == b"[DONE]":
+                        break
+                    d = json.loads(phan)
                     if "error" in d:
                         raise RuntimeError(f"llama-server báo lỗi: {d['error']}")
                     chu = d.get("content", "")
@@ -112,14 +466,23 @@ def tao_lop(loi):
                     if "\n" in chu:
                         k = loi.chan_lap.khoi_lap(tien_to + tl)
                         if k is not None:
-                            tl = (tien_to + tl)[:k][len(tien_to):]
+                            self._cat_lap = True
+                            tl = (tien_to + tl)[:max(len(tien_to), k)][len(tien_to):]
                             cat_lap = True
                             break
                     if d.get("stop"):
                         thoi = d.get("timings") or {}
                         break
+            except DaDung:
+                if tien_do and tl:
+                    try:
+                        tien_do(tien_to + tl)
+                    except Exception:
+                        pass
+                raise DaDung(tien_to + tl) from None
             finally:
-                c.close()
+                if phien is not None:
+                    phien.dong()
             self.do.append({"viec": "sinh", "giay": round(time.time() - t0, 2),
                             "toi_chu_dau_giay": None if dau is None else round(dau, 2),
                             "cat_lap": cat_lap, "n_predict": max_tokens, "timings": thoi})
@@ -133,10 +496,39 @@ def tao_lop(loi):
             if not (van_ban or "").strip():
                 raise loi.TuChoi("Văn bản rỗng.")
             t0 = time.time()
-            d = self.goi_json("/completion", {"prompt": self._loi(loi.de_trich(van_ban)), "n_predict": 320, "stream": False,
-                                              "cache_prompt": True, "temperature": 0.0, "top_k": 1, "repeat_penalty": 1.0})
-            tho = d.get("content", "")
-            self.do.append({"viec": "trich", "giay": round(time.time() - t0, 2), "timings": d.get("timings") or {}})
+            than = {"prompt": self._loi(loi.de_trich(van_ban)), "n_predict": 320, "stream": True,
+                    "cache_prompt": True, "temperature": 0.0, "top_k": 1, "repeat_penalty": 1.0}
+            tho = ""
+            thoi = {}
+            phien = None
+            try:
+                phien = self._mo("/completion", than)
+                if phien.status != 200:
+                    noi_loi = phien.doc_het(gioi_han=4096)
+                    raise RuntimeError(f"llama-server /completion trả {phien.status}: {noi_loi[:300]!r}")
+                while True:
+                    dong = phien.doc_dong()
+                    if not dong:
+                        break
+                    dong = dong.strip()
+                    if not dong.startswith(b"data:"):
+                        continue
+                    phan = dong[5:].strip()
+                    if not phan or phan == b"[DONE]":
+                        break
+                    d = json.loads(phan)
+                    if "error" in d:
+                        raise RuntimeError(f"llama-server báo lỗi: {d['error']}")
+                    tho += d.get("content", "")
+                    if d.get("stop"):
+                        thoi = d.get("timings") or {}
+                        break
+            except DaDung:
+                raise DaDung(tho) from None
+            finally:
+                if phien is not None:
+                    phien.dong()
+            self.do.append({"viec": "trich", "giay": round(time.time() - t0, 2), "timings": thoi})
             j = loi.cham_diem.lay_json(tho)
             khoa = ("so_ky_hieu", "ngay_ban_hanh", "loai_van_ban", "trich_yeu")
             du = isinstance(j, dict) and all(k in j for k in khoa)
