@@ -176,8 +176,8 @@ _RE_NGAY_VN = re.compile(r"\A(\d{1,2})/(\d{1,2})/(\d{4})\Z")
 _RE_NGAY_ISO = re.compile(r"\A(\d{4})-(\d{2})-(\d{2})\Z")
 
 
-def chuyen_ngay_sang_iso(ngay: str) -> str:
-    """Chuyển ngày giao thức (dd/mm/yyyy, hoặc YYYY-MM-DD) sang YYYY-MM-DD."""
+def chuyen_ngay_sang_iso(ngay: str, *, chi_ddmmyyyy: bool = False) -> str:
+    """Chuyển ngày giao thức (dd/mm/yyyy; hoặc cả YYYY-MM-DD nếu chi_ddmmyyyy=False) sang YYYY-MM-DD."""
     s = (ngay or "").strip()
     m = _RE_NGAY_VN.match(s)
     if m:
@@ -185,13 +185,47 @@ def chuyen_ngay_sang_iso(ngay: str) -> str:
             return datetime.date(int(m.group(3)), int(m.group(2)), int(m.group(1))).isoformat()
         except ValueError:
             return ""
-    m = _RE_NGAY_ISO.match(s)
-    if m:
-        try:
-            return datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3))).isoformat()
-        except ValueError:
-            return ""
+    if not chi_ddmmyyyy:
+        m = _RE_NGAY_ISO.match(s)
+        if m:
+            try:
+                return datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3))).isoformat()
+            except ValueError:
+                return ""
     return ""
+
+
+def _tien_trinh_con_song(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        STILL_ACTIVE = 259
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        h = kernel.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        if not h:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            if not kernel.GetExitCodeProcess(h, ctypes.byref(code)):
+                return False
+            return code.value == STILL_ACTIVE
+        finally:
+            kernel.CloseHandle(h)
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def _cho_pid_chet(pid: int, han: float = 2.0) -> bool:
+    het = time.monotonic() + max(0.0, han)
+    while time.monotonic() < het:
+        if not _tien_trinh_con_song(pid):
+            return True
+        time.sleep(0.03)
+    return not _tien_trinh_con_song(pid)
 
 
 def chuyen_iso_sang_vn(iso: str) -> str:
@@ -280,6 +314,7 @@ class QuanLyLlama:
         self.chat_luong: str = ""
         self._stderr_buf = bytearray()
         self._stderr_khoa = threading.Lock()
+        self._khoa_tat = threading.Lock()
 
     def _duong_dan_tep(self, chat_luong: str) -> tuple[Path, Path, Path]:
         exe = self.llama_exe_ghi_de or (self.goi_dir / "may-chay" / "llama-server.exe")
@@ -314,33 +349,53 @@ class QuanLyLlama:
         with self._stderr_khoa:
             return self._stderr_buf.decode("utf-8", errors="replace")
 
-    def tat(self) -> None:
-        _CONG_DUOC_PHEP[0] = None
-        job = self.job
-        proc = self.proc
-        self.job = None
-        self.proc = None
-        self.cong = None
-        self.khoa = ""
-        self.alias = ""
-        self.thiet_bi = ""
-        self.chat_luong = ""
+    def _diet_va_cho_tien_trinh(self, proc: subprocess.Popen | None, job) -> bool:
+        """Đóng Job Object và chờ tiến trình llama-server chết thật sự ở mức hệ điều hành (G03)."""
         if job is not None:
             try:
                 job.close()
             except Exception:
                 pass
-        if proc is not None:
-            try:
-                if proc.poll() is None:
-                    proc.terminate()
+        if proc is None:
+            return True
+        pid = proc.pid
+        try:
+            if proc.poll() is None:
+                try:
+                    proc.wait(timeout=1.5)
+                except subprocess.TimeoutExpired:
                     try:
-                        proc.wait(timeout=2.0)
+                        proc.terminate()
+                    except OSError:
+                        pass
+                    try:
+                        proc.wait(timeout=1.0)
                     except subprocess.TimeoutExpired:
-                        proc.kill()
-                        proc.wait(timeout=2.0)
-            except Exception:
-                pass
+                        try:
+                            proc.kill()
+                        except OSError:
+                            pass
+                        try:
+                            proc.wait(timeout=2.0)
+                        except subprocess.TimeoutExpired:
+                            pass
+        except Exception:
+            pass
+        return _cho_pid_chet(pid, han=2.0)
+
+    def tat(self) -> bool:
+        with self._khoa_tat:
+            _CONG_DUOC_PHEP[0] = None
+            job = self.job
+            proc = self.proc
+            self.job = None
+            self.proc = None
+            self.cong = None
+            self.khoa = ""
+            self.alias = ""
+            self.thiet_bi = ""
+            self.chat_luong = ""
+        return self._diet_va_cho_tien_trinh(proc, job)
 
     def _khoi_chay_mot_lan(
         self,
@@ -399,28 +454,28 @@ class QuanLyLlama:
                 if job is not None:
                     job.attach_and_resume(proc)
             except FileNotFoundError:
-                if job is not None:
-                    job.close()
+                self._diet_va_cho_tien_trinh(proc, job)
                 return False, "may.thieu_tep", None
             except OSError as e:
-                if proc is not None:
-                    try:
-                        proc.kill()
-                    except Exception:
-                        pass
-                if job is not None:
-                    job.close()
+                self._diet_va_cho_tien_trinh(proc, job)
                 winerr = getattr(e, "winerror", None)
                 if winerr in (2, 3, 5, 225, 193):
                     return False, "may.thieu_tep", winerr
                 return False, "may.thoat_som", winerr
+            except BaseException:
+                self._diet_va_cho_tien_trinh(proc, job)
+                raise
 
-            self.proc = proc
-            self.job = job
-            self.cong = cong
-            self.khoa = khoa
-            self.alias = alias
-            _CONG_DUOC_PHEP[0] = cong
+            with self._khoa_tat:
+                if co_thoat.is_set():
+                    self._diet_va_cho_tien_trinh(proc, job)
+                    return False, "may.thoat_som", None
+                self.proc = proc
+                self.job = job
+                self.cong = cong
+                self.khoa = khoa
+                self.alias = alias
+                _CONG_DUOC_PHEP[0] = cong
 
             if proc.stderr is not None:
                 threading.Thread(target=self._doc_stderr_luong, args=(proc.stderr,), daemon=True).start()
@@ -555,6 +610,7 @@ class WorkerVBHC:
         *,
         llama_exe_ghi_de: Path | None = None,
         han_khoi_dong: float = HAN_KHOI_DONG_MAC_DINH,
+        han_khong_tien_trien: float | None = None,
     ) -> None:
         self.goi_dir = goi_dir
         self.tam_dir = tam_dir
@@ -567,7 +623,12 @@ class WorkerVBHC:
         self.xuat_docx = xuat_docx_mod
 
         MayLlama = may_llama_mod.tao_lop(loi_mod)
-        self.may = MayLlama(cong=0, khoa="", may_chu="127.0.0.1")
+        han_stream = (
+            han_khong_tien_trien
+            if han_khong_tien_trien is not None
+            else getattr(may_llama_mod, "HAN_KHONG_TIEN_TRIEN", 120.0)
+        )
+        self.may = MayLlama(cong=0, khoa="", may_chu="127.0.0.1", han_khong_tien_trien=han_stream)
         self.quan_ly_llama = QuanLyLlama(
             goi_dir,
             tam_dir,
@@ -595,8 +656,11 @@ class WorkerVBHC:
                 du_phong["seq"] = self._tang_seq(job_id)
             raw = (json.dumps(du_phong, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
         with self._khoa_xuat:
-            sys.stdout.buffer.write(raw)
-            sys.stdout.buffer.flush()
+            try:
+                sys.stdout.buffer.write(raw)
+                sys.stdout.buffer.flush()
+            except (BrokenPipeError, OSError):
+                pass
 
     def _tang_seq(self, job_id: str) -> int:
         s = self._seq_theo_viec.get(job_id, 0) + 1
@@ -623,10 +687,11 @@ class WorkerVBHC:
             except Exception:
                 break
             if not raw:
-                # stdin đóng (EOF) -> tắt llama-server và thoát
+                # stdin đóng (EOF) -> tắt llama-server ngay không chờ mã đồng bộ trên luồng chính (N05)
                 self._co_thoat.set()
                 self.may.dung()
                 self._hang_viec.put(None)
+                self.quan_ly_llama.tat()
                 return
             if len(raw) > GIOI_HAN_DONG_BYTE:
                 # Đọc bỏ phần còn lại của dòng quá khổ
@@ -664,14 +729,26 @@ class WorkerVBHC:
                 with self._khoa_viec:
                     self.may.dung()
                 self._hang_viec.put(None)
+                self.quan_ly_llama.tat()
                 return
             self._hang_viec.put(td)
 
+    def _da_bi_dung(self, job_id: str) -> bool:
+        if self._co_thoat.is_set() or self.may.co_dung.is_set():
+            return True
+        with self._khoa_viec:
+            return job_id in self._tap_dung
+
+    def _kiem_dung(self, job_id: str, toan_van: str = "") -> None:
+        if self._da_bi_dung(job_id):
+            raise self.may_llama.DaDung(toan_van)
+
     def _bat_dau_viec(self, job_id: str) -> bool:
         with self._khoa_viec:
-            if job_id in self._tap_dung:
+            if self._co_thoat.is_set() or job_id in self._tap_dung:
                 self._tap_dung.discard(job_id)
-                self._gui_viec(job_id, "da_dung", toanVan="")
+                if not self._co_thoat.is_set():
+                    self._gui_viec(job_id, "da_dung", toanVan="")
                 return False
             self._job_hien_tai = job_id
             self.may.xoa_co_dung()
@@ -700,10 +777,13 @@ class WorkerVBHC:
             self.may.khoa = self.quan_ly_llama.khoa
 
     def _xu_ly_tat_may(self) -> None:
-        self.quan_ly_llama.tat()
+        da_chet = self.quan_ly_llama.tat()
         self.may.cong = 0
         self.may.khoa = ""
-        self._gui_trang_thai_may("da_tat")
+        if da_chet:
+            self._gui_trang_thai_may("da_tat")
+        else:
+            self._gui_trang_thai_may("loi", ma="may.thoat_som")
 
     def _xu_ly_soan(self, td: dict) -> None:
         job_id = str(td.get("jobId") or "")
@@ -721,13 +801,16 @@ class WorkerVBHC:
             trich_yeu = str(td.get("trichYeu") or "")
             y_chi_dao = str(td.get("yChiDao") or "")
 
-            ngay_iso = chuyen_ngay_sang_iso(ngay_goc)
+            if not ngay_goc.strip():
+                raise self.loi.TuChoi('Thiếu trường "Ngày ban hành".')
+            ngay_iso = chuyen_ngay_sang_iso(ngay_goc, chi_ddmmyyyy=True)
             if not ngay_iso:
-                raise self.loi.TuChoi(f'Ngày "{ngay_goc}" phải ở dạng YYYY-MM-DD.')
+                raise self.loi.TuChoi(f'Ngày "{ngay_goc}" phải ở dạng dd/mm/yyyy.')
 
             # Kiểm đầu vào trước khi cần llama-server để từ chối loại ngoài phạm vi ngay
             truong, _ = self.loi.kiem_dau_vao(loai_vb, co_quan, so_ky_hieu, ngay_iso, trich_yeu)
             self.loi.chuan_y_chi_dao(y_chi_dao)
+            self._kiem_dung(job_id)
 
             if not self.quan_ly_llama.dang_chay():
                 self._gui_viec(job_id, "loi", ma="may.chua_khoi_dong", thamSo={})
@@ -735,7 +818,7 @@ class WorkerVBHC:
 
             def tien_do(s: str) -> None:
                 toan_van_cuoi[0] = s
-                if not self.may.co_dung.is_set() and not self._co_thoat.is_set():
+                if not self._da_bi_dung(job_id):
                     self._gui_viec(job_id, "chu", toanVan=s)
 
             kq = self.may.soan_nhap(
@@ -748,6 +831,9 @@ class WorkerVBHC:
                 y_chi_dao=y_chi_dao,
                 ket_thuc=True,
             )
+            ban_nhap_sinh = str(kq.get("ban_nhap") or toan_van_cuoi[0])
+            # Kiểm cờ dừng ở ranh giới trước pha hậu kiểm (N05)
+            self._kiem_dung(job_id, ban_nhap_sinh)
             kq_kiem = self.kiem_lai.chuyen_ket_qua_soan(
                 self.loi,
                 self.may,
@@ -757,6 +843,8 @@ class WorkerVBHC:
                 goc=self.vbhc_goc,
             )
             canh_bao = [self.ma.ma_canh_bao(c, td) for c in (kq.get("canh_bao") or [])]
+            # Kiểm cờ dừng lần cuối ngay trước khi gửi kết quả (N05)
+            self._kiem_dung(job_id, ban_nhap_sinh)
             self._gui_viec(
                 job_id,
                 "ket_qua_soan",
@@ -766,13 +854,16 @@ class WorkerVBHC:
                 canhBao=canh_bao,
             )
         except self.may_llama.DaDung as e:
-            van = toan_van_cuoi[0] if len(toan_van_cuoi[0]) >= len(e.toan_van) else e.toan_van
-            self._gui_viec(job_id, "da_dung", toanVan=van)
+            if not self._co_thoat.is_set():
+                van = toan_van_cuoi[0] if len(toan_van_cuoi[0]) >= len(e.toan_van) else e.toan_van
+                self._gui_viec(job_id, "da_dung", toanVan=van)
         except self.loi.TuChoi as e:
             ma_tc, tham_so = self.ma.ma_tu_choi(str(e), td)
             self._gui_viec(job_id, "tu_choi", ma=ma_tc, thamSo=tham_so)
         except ChanMangError:
             self._gui_viec(job_id, "loi", ma="worker.chan_mang", thamSo={})
+        except self.may_llama.QuaHanStream:
+            self._gui_viec(job_id, "loi", ma="may.qua_han_phan_hoi", thamSo={})
         except (ConnectionError, TimeoutError, OSError):
             self._gui_viec(job_id, "loi", ma="may.loi_ket_noi", thamSo={})
         except RuntimeError:
@@ -799,7 +890,9 @@ class WorkerVBHC:
                 self._gui_viec(job_id, "loi", ma="may.chua_khoi_dong", thamSo={})
                 return
 
+            self._kiem_dung(job_id)
             kq = self.may.trich_thong_tin(van_ban)
+            self._kiem_dung(job_id)
             tr = kq.get("truong")
             if not isinstance(tr, dict):
                 self._gui_viec(job_id, "loi", ma="trich.khong_du_truong", thamSo={})
@@ -828,14 +921,18 @@ class WorkerVBHC:
                 "ngay": chuyen_iso_sang_vn(str(tr.get("ngay_ban_hanh") or "")),
                 "trichYeu": str(tr.get("trich_yeu") or ""),
             }
+            self._kiem_dung(job_id)
             self._gui_viec(job_id, "ket_qua_trich", truong=truong_chuan)
         except self.may_llama.DaDung:
-            self._gui_viec(job_id, "da_dung", toanVan="")
+            if not self._co_thoat.is_set():
+                self._gui_viec(job_id, "da_dung", toanVan="")
         except self.loi.TuChoi as e:
             ma_tc, tham_so = self.ma.ma_tu_choi(str(e), td)
             self._gui_viec(job_id, "tu_choi", ma=ma_tc, thamSo=tham_so)
         except ChanMangError:
             self._gui_viec(job_id, "loi", ma="worker.chan_mang", thamSo={})
+        except self.may_llama.QuaHanStream:
+            self._gui_viec(job_id, "loi", ma="may.qua_han_phan_hoi", thamSo={})
         except (ConnectionError, TimeoutError, OSError):
             self._gui_viec(job_id, "loi", ma="may.loi_ket_noi", thamSo={})
         except RuntimeError:
@@ -853,9 +950,20 @@ class WorkerVBHC:
         if not self._bat_dau_viec(job_id):
             return
         try:
+            self._kiem_dung(job_id)
             van_ban = str(td.get("vanBan") or "")
-            kq = self.kiem_lai.kiem_lai(self.loi, self.may, van_ban, goc=self.vbhc_goc)
+            kq = self.kiem_lai.kiem_lai(
+                self.loi,
+                self.may,
+                van_ban,
+                goc=self.vbhc_goc,
+                kiem_dung=lambda: self._kiem_dung(job_id),
+            )
+            self._kiem_dung(job_id)
             self._gui_viec(job_id, "ket_qua_kiem", kiem=kq["kiem"], mocDuLieu=kq["mocDuLieu"])
+        except self.may_llama.DaDung:
+            if not self._co_thoat.is_set():
+                self._gui_viec(job_id, "da_dung", toanVan="")
         except self.loi.TuChoi as e:
             ma_tc, tham_so = self.ma.ma_tu_choi(str(e), td)
             self._gui_viec(job_id, "tu_choi", ma=ma_tc, thamSo=tham_so)
@@ -872,6 +980,7 @@ class WorkerVBHC:
         if not self._bat_dau_viec(job_id):
             return
         try:
+            self._kiem_dung(job_id)
             van_ban = str(td.get("vanBan") or "")
             duong_dan = str(td.get("duongDan") or "")
             if not van_ban.strip():
@@ -881,6 +990,7 @@ class WorkerVBHC:
                 return
 
             ds_khoi = self.khoi.khoi_docx(van_ban)
+            self._kiem_dung(job_id)
             if not self.xuat_docx.kiem_khoi(ds_khoi):
                 self._gui_viec(job_id, "loi", ma="xuat.cay_khoi_khong_hop_le", thamSo={})
                 return
@@ -888,25 +998,34 @@ class WorkerVBHC:
             if not self.xuat_docx.khop_nguon(ds_khoi, van_ban, them):
                 self._gui_viec(job_id, "loi", ma="xuat.lech_chu", thamSo={})
                 return
+            self._kiem_dung(job_id)
 
             docx_bytes = self.xuat_docx.tao_khoi(ds_khoi)
+            # Kiểm cờ dừng ngay trước khi ghi tệp DOCX xuống đĩa (N05)
+            self._kiem_dung(job_id)
+            da_mo_tep = False
             try:
                 # Ghi không ghi đè theo hợp đồng giao thức (Electron đã chọn đường dẫn chưa tồn tại)
                 with open(duong_dan, "xb") as f:
+                    da_mo_tep = True
                     f.write(docx_bytes)
             except FileExistsError as e:
                 self._gui_viec(job_id, "loi", ma="xuat.loi_ghi_tep", thamSo={"lop": type(e).__name__})
                 return
             except OSError as e:
-                try:
-                    if os.path.exists(duong_dan):
-                        os.remove(duong_dan)
-                except OSError:
-                    pass
+                if da_mo_tep:
+                    try:
+                        if os.path.exists(duong_dan):
+                            os.remove(duong_dan)
+                    except OSError:
+                        pass
                 self._gui_viec(job_id, "loi", ma="xuat.loi_ghi_tep", thamSo={"lop": type(e).__name__})
                 return
 
             self._gui_viec(job_id, "da_xuat", duongDan=duong_dan, soByte=len(docx_bytes))
+        except self.may_llama.DaDung:
+            if not self._co_thoat.is_set():
+                self._gui_viec(job_id, "da_dung", toanVan="")
         except self.loi.TuChoi as e:
             ma_tc, tham_so = self.ma.ma_tu_choi(str(e), td)
             self._gui_viec(job_id, "tu_choi", ma=ma_tc, thamSo=tham_so)
@@ -967,6 +1086,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--tam", default="", help="Thư mục tệp tạm")
     ap.add_argument("--llama-exe", default="", help="Đường dẫn llama-server (ghi đè cho bài thử)")
     ap.add_argument("--han-khoi-dong", type=float, default=HAN_KHOI_DONG_MAC_DINH, help="Hạn chờ sẵn sàng mỗi bên (giây)")
+    ap.add_argument("--han-khong-tien-trien", type=float, default=None, help="Hạn không tiến triển của luồng stream (giây)")
     args = ap.parse_args(argv)
 
     # Giải đường dẫn tuyệt đối trước khi nạp loi (loi tự os.chdir về gốc vbhc)
@@ -999,6 +1119,7 @@ def main(argv: list[str] | None = None) -> int:
         xuat_docx,
         llama_exe_ghi_de=llama_exe,
         han_khoi_dong=args.han_khoi_dong,
+        han_khong_tien_trien=args.han_khong_tien_trien,
     )
     return worker.chay()
 

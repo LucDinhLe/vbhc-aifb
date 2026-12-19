@@ -109,6 +109,10 @@ def main() -> int:
     if cfg.get("pid_tep"):
         Path(cfg["pid_tep"]).write_text(str(os.getpid()), encoding="utf-8")
 
+    tre_khoi_dong = float(cfg.get("tre_khoi_dong") or 0)
+    if tre_khoi_dong > 0:
+        time.sleep(tre_khoi_dong)
+
     khoa_dung = f"Bearer {args.api_key}"
     alias = args.alias
     mo_hinh_path = args.m

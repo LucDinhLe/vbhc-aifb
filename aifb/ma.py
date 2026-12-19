@@ -319,6 +319,10 @@ BANG_MA: dict[str, dict[str, str]] = {
         "vi": "Máy chạy mô hình trả phản hồi không hợp lệ.",
         "en": "Local model server returned an invalid response.",
     },
+    "may.qua_han_phan_hoi": {
+        "vi": "Quá thời hạn không nhận thêm dữ liệu từ máy chạy mô hình.",
+        "en": "Timed out waiting for response data from the local model server.",
+    },
 
     # --- Lỗi trích thông tin (trich.*) ---
     "trich.khong_du_truong": {

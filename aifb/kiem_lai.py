@@ -309,11 +309,20 @@ def _dung_danh_sach_kiem(
     return muc
 
 
-def kiem_lai(loi_mod, loi_obj, van_ban: str, goc: str | os.PathLike | None = None) -> dict:
+def kiem_lai(
+    loi_mod,
+    loi_obj,
+    van_ban: str,
+    goc: str | os.PathLike | None = None,
+    *,
+    kiem_dung=None,
+) -> dict:
     """Kiểm chỉ đọc trên văn bản hiện tại. Không sửa chữ, không gọi hau_xu_ly / sua_dau_trang / dien_can_cu.dien.
 
     Trả {'kiem': [...], 'mocDuLieu': {m3, m11, boMay, theThuc}}.
     """
+    if kiem_dung is not None:
+        kiem_dung()
     bai = van_ban or ""
     if not bai.strip():
         raise loi_mod.TuChoi("Văn bản rỗng.")
@@ -322,6 +331,8 @@ def kiem_lai(loi_mod, loi_obj, van_ban: str, goc: str | os.PathLike | None = Non
 
     goc_duong = Path(goc) if goc is not None else Path(loi_mod.GOC)
     moc = doc_moc_du_lieu(goc_duong, getattr(loi_obj, "I", None))
+    if kiem_dung is not None:
+        kiem_dung()
 
     so_ky_hieu = loi_mod.MOC.ma(bai)
     ngay = _tach_ngay_tu_van_ban(loi_mod, bai)
@@ -329,8 +340,12 @@ def kiem_lai(loi_mod, loi_obj, van_ban: str, goc: str | os.PathLike | None = Non
 
     KT = loi_mod.KT
     td = KT.kiem_trich_dan(bai, loi_obj.I, ngay, so_ky_hieu)
+    if kiem_dung is not None:
+        kiem_dung()
     vai, thoi = KT.kiem_khac(bai, co_quan_ky, ngay)
     lap = KT.lap(bai)
+    if kiem_dung is not None:
+        kiem_dung()
 
     co = [
         {"nhom": "vien_dan", "ma": kq, "doi_tuong": kh, "giai_thich": loi_mod.GIAI_THICH[kq]}
@@ -356,11 +371,15 @@ def kiem_lai(loi_mod, loi_obj, van_ban: str, goc: str | os.PathLike | None = Non
     co += loi_mod.kiem_noi_dung(bai, soan=False)
     co += loi_mod.kiem_bo_may_2025(bai, ngay)
     co += loi_mod.kiem_luat_moi(bai, ngay)
+    if kiem_dung is not None:
+        kiem_dung()
     co = [loi_obj._goi_y(c) for c in co]
 
     vien_dan_dung = [kh for kh, kq in td if kq == "dung"]
     vien_dan_nguoi_soat = [kh for kh, kq in td if kq == "khong_kiem_duoc"]
     the_thuc = loi_mod.ra_the_thuc(bai)
+    if kiem_dung is not None:
+        kiem_dung()
 
     muc = _dung_danh_sach_kiem(
         loi_mod,

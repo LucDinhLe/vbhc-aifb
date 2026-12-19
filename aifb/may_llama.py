@@ -19,8 +19,9 @@ import time
 import unicodedata
 
 
-HAN_SOCKET = 0.25       # hạn đọc/ghi và mỗi lần thử mở kết nối (giây)
-HAN_KET_NOI = 5.0       # tổng hạn thử mở kết nối (giây)
+HAN_SOCKET = 0.25             # hạn đọc/ghi và mỗi lần thử mở kết nối (giây)
+HAN_KET_NOI = 5.0             # tổng hạn thử mở kết nối (giây)
+HAN_KHONG_TIEN_TRIEN = 120.0  # hạn tối đa không nhận thêm byte từ llama-server (giây)
 
 
 class DaDung(Exception):
@@ -29,6 +30,10 @@ class DaDung(Exception):
     def __init__(self, toan_van: str = ""):
         super().__init__("Đã dừng theo yêu cầu.")
         self.toan_van = toan_van
+
+
+class QuaHanStream(TimeoutError):
+    """Ném ra khi luồng HTTP/SSE không nhận thêm byte trong hạn không tiến triển."""
 
 
 def mau_qwen3(he: str, de: str) -> str:
@@ -178,7 +183,7 @@ class _PhienHttp:
             except TimeoutError:
                 self._kiem_dung()
                 if han_tong is not None and time.monotonic() >= han_tong:
-                    raise TimeoutError("Hết hạn chờ phản hồi từ llama-server.")
+                    raise QuaHanStream("Hết hạn không nhận thêm dữ liệu từ llama-server.")
                 continue
             except OSError:
                 self._kiem_dung()
@@ -357,12 +362,14 @@ def tao_lop(loi):
             co_dung: threading.Event | None = None,
             han_socket: float = HAN_SOCKET,
             han_ket_noi: float = HAN_KET_NOI,
+            han_khong_tien_trien: float = HAN_KHONG_TIEN_TRIEN,
         ):
             loi.Loi.__init__(self)
             self.may_chu, self.cong, self.khoa = may_chu, cong, khoa
             self.co_dung = co_dung if co_dung is not None else threading.Event()
             self.han_socket = han_socket
             self.han_ket_noi = han_ket_noi
+            self.han_khong_tien_trien = max(0.25, float(han_khong_tien_trien))
             self._khoa_sock = threading.Lock()
             self._sock_hien_tai: socket.socket | None = None
             self.do: list[dict] = []   # số đo từng lần gọi mô hình
@@ -424,6 +431,8 @@ def tao_lop(loi):
             return mau_qwen3(loi.HE, de)
 
         def _sinh(self, loi_yeu_cau, max_tokens, tien_do=None, tien_to="", nhiet_do=0.0, hat=0):
+            if self.co_dung.is_set():
+                raise DaDung(tien_to)
             than = {"prompt": self._loi(loi_yeu_cau) + tien_to, "n_predict": max_tokens, "stream": True,
                     "cache_prompt": True, "repeat_penalty": 1.1, "repeat_last_n": 64, "seed": hat}
             if nhiet_do > 0:
@@ -439,12 +448,12 @@ def tao_lop(loi):
             thoi = {}
             phien = None
             try:
-                phien = self._mo("/completion", than)
+                phien = self._mo("/completion", than, han_tieu_de=self.han_khong_tien_trien)
                 if phien.status != 200:
-                    noi_loi = phien.doc_het(gioi_han=4096)
+                    noi_loi = phien.doc_het(gioi_han=4096, han_tong=time.monotonic() + self.han_khong_tien_trien)
                     raise RuntimeError(f"llama-server /completion trả {phien.status}: {noi_loi[:300]!r}")
                 while True:
-                    dong = phien.doc_dong()
+                    dong = phien.doc_dong(han_tong=time.monotonic() + self.han_khong_tien_trien)
                     if not dong:
                         break
                     dong = dong.strip()
@@ -489,10 +498,14 @@ def tao_lop(loi):
             return tl
 
         def hau_xu_ly(self, tho, cb):
+            if self.co_dung.is_set():
+                raise DaDung(tho or "")
             # Sửa Quốc hiệu, Tiêu ngữ trước khi repo kiểm và chấm.
             return super().hau_xu_ly(sua_dau_trang(tho), cb)
 
         def trich_thong_tin(self, van_ban):
+            if self.co_dung.is_set():
+                raise DaDung("")
             if not (van_ban or "").strip():
                 raise loi.TuChoi("Văn bản rỗng.")
             t0 = time.time()
@@ -502,12 +515,12 @@ def tao_lop(loi):
             thoi = {}
             phien = None
             try:
-                phien = self._mo("/completion", than)
+                phien = self._mo("/completion", than, han_tieu_de=self.han_khong_tien_trien)
                 if phien.status != 200:
-                    noi_loi = phien.doc_het(gioi_han=4096)
+                    noi_loi = phien.doc_het(gioi_han=4096, han_tong=time.monotonic() + self.han_khong_tien_trien)
                     raise RuntimeError(f"llama-server /completion trả {phien.status}: {noi_loi[:300]!r}")
                 while True:
-                    dong = phien.doc_dong()
+                    dong = phien.doc_dong(han_tong=time.monotonic() + self.han_khong_tien_trien)
                     if not dong:
                         break
                     dong = dong.strip()

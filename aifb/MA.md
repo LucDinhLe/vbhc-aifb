@@ -146,6 +146,7 @@ Mỗi mục kiểm có dạng `{nhom, ma, trangThai, thamSo}` với `trangThai` 
 | `may.chua_khoi_dong` | *(trống)* | Máy chạy mô hình chưa khởi động. | Model server is not running. |
 | `may.loi_ket_noi` | *(trống)* | Không kết nối được tới máy chạy mô hình cục bộ. | Could not connect to the local model server. |
 | `may.loi_phan_hoi` | `trangThaiHttp?` | Máy chạy mô hình trả phản hồi không hợp lệ. | Local model server returned an invalid response. |
+| `may.qua_han_phan_hoi` | *(trống)* | Quá thời hạn không nhận thêm dữ liệu từ máy chạy mô hình. | Timed out waiting for response data from the local model server. |
 | `trich.khong_du_truong` | *(trống)* | Mô hình trích chưa trả đủ bốn trường thông tin theo cấu trúc JSON. | Extraction model did not return all four required JSON fields. |
 | `xuat.cay_khoi_khong_hop_le` | *(trống)* | Cây khối văn bản không hợp lệ, không thể dựng tệp Word. | Invalid document block tree; cannot build Word file. |
 | `xuat.lech_chu` | *(trống)* | Cây khối lệch ký tự so với văn bản gốc; đã chặn xuất để tránh mất chữ. | Block tree text differs from source text; export blocked to prevent text loss. |
