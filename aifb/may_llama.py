@@ -33,7 +33,29 @@ class DaDung(Exception):
 
 
 class QuaHanStream(TimeoutError):
-    """Ném ra khi luồng HTTP/SSE không nhận thêm byte trong hạn không tiến triển."""
+    """Ném ra khi luồng HTTP/SSE không gửi hoặc nhận thêm byte trong hạn không tiến triển."""
+
+
+class _BoDemHan:
+    """Bộ đếm hạn không tiến triển: đặt lại mốc mỗi khi gửi hoặc nhận được dữ liệu thật."""
+
+    def __init__(self, khoang: float | None = None, han_tong: float | None = None) -> None:
+        if khoang is not None:
+            self.khoang: float | None = max(0.0, float(khoang))
+            self.moc: float | None = time.monotonic() + self.khoang
+        elif han_tong is not None:
+            self.khoang = max(0.0, float(han_tong) - time.monotonic())
+            self.moc = float(han_tong)
+        else:
+            self.khoang = None
+            self.moc = None
+
+    def dat_lai(self) -> None:
+        if self.khoang is not None:
+            self.moc = time.monotonic() + self.khoang
+
+    def da_het(self) -> bool:
+        return self.moc is not None and time.monotonic() >= self.moc
 
 
 def mau_qwen3(he: str, de: str) -> str:
@@ -149,7 +171,8 @@ class _PhienHttp:
             except OSError:
                 pass
 
-    def _gui_het(self, du_lieu: bytes):
+    def _gui_het(self, du_lieu: bytes, han_gui: float | None = None):
+        bo_han = _BoDemHan(khoang=han_gui if han_gui is not None else max(5.0, self.han_ket_noi))
         view = memoryview(du_lieu)
         da_gui = 0
         tong = len(du_lieu)
@@ -164,14 +187,18 @@ class _PhienHttp:
                 if n == 0:
                     raise ConnectionResetError("Kết nối bị đóng khi gửi yêu cầu.")
                 da_gui += n
+                bo_han.dat_lai()
             except TimeoutError:
                 self._kiem_dung()
+                if bo_han.da_het():
+                    raise QuaHanStream("Hết hạn gửi yêu cầu tới llama-server.")
                 continue
             except OSError:
                 self._kiem_dung()
                 raise
 
-    def _nhan_them(self, han_tong: float | None = None) -> bytes:
+    def _nhan_them(self, han: _BoDemHan | float | None = None) -> bytes:
+        bo_han = han if isinstance(han, _BoDemHan) else _BoDemHan(han_tong=han)
         while True:
             self._kiem_dung()
             s = self.sock
@@ -179,10 +206,13 @@ class _PhienHttp:
                 self._kiem_dung()
                 return b""
             try:
-                return s.recv(4096)
+                manh = s.recv(4096)
+                if manh:
+                    bo_han.dat_lai()
+                return manh
             except TimeoutError:
                 self._kiem_dung()
-                if han_tong is not None and time.monotonic() >= han_tong:
+                if bo_han.da_het():
                     raise QuaHanStream("Hết hạn không nhận thêm dữ liệu từ llama-server.")
                 continue
             except OSError:
@@ -204,18 +234,18 @@ class _PhienHttp:
         else:
             dau.append("Content-Length: 0")
         yeu_cau = ("\r\n".join(dau) + "\r\n\r\n").encode("ascii") + noi
-        self._gui_het(yeu_cau)
+        self._gui_het(yeu_cau, han_gui=han_tieu_de)
         self._doc_tieu_de(han_tieu_de)
 
     def _doc_tieu_de(self, han_tieu_de: float | None = None):
-        han_tong = (time.monotonic() + han_tieu_de) if han_tieu_de is not None else None
+        bo_han = _BoDemHan(khoang=han_tieu_de)
         while True:
             idx = self._buf.find(b"\r\n\r\n")
             if idx != -1:
                 phan_dau = bytes(self._buf[:idx])
                 del self._buf[:idx + 4]
                 break
-            manh = self._nhan_them(han_tong)
+            manh = self._nhan_them(bo_han)
             if not manh:
                 self._kiem_dung()
                 raise ConnectionError("llama-server đóng kết nối trước khi gửi tiêu đề HTTP.")
@@ -279,8 +309,9 @@ class _PhienHttp:
                 return False
             self._chunk_con = kich
 
-    def _nap_than(self, han_tong: float | None = None) -> bool:
+    def _nap_than(self, han: _BoDemHan | float | None = None) -> bool:
         """Nạp thêm byte thân đã giải mã vào self._than_buf. Trả False khi đã hết thân."""
+        bo_han = han if isinstance(han, _BoDemHan) else _BoDemHan(han_tong=han)
         if self._chunked:
             if self._chunk_het:
                 return False
@@ -290,7 +321,7 @@ class _PhienHttp:
             if not can_them:
                 return False
             while not self._than_buf and not self._chunk_het:
-                manh = self._nhan_them(han_tong)
+                manh = self._nhan_them(bo_han)
                 if not manh:
                     return False
                 self._buf.extend(manh)
@@ -315,7 +346,7 @@ class _PhienHttp:
 
         if self._content_length is not None and self._da_doc >= self._content_length:
             return False
-        manh = self._nhan_them(han_tong)
+        manh = self._nhan_them(bo_han)
         if not manh:
             return False
         if self._content_length is not None:
@@ -325,8 +356,9 @@ class _PhienHttp:
         self._da_doc += len(manh)
         return True
 
-    def doc_dong(self, han_tong: float | None = None) -> bytes:
-        """Đọc một dòng kết thúc bằng \\n (hoặc phần còn lại tới EOF)."""
+    def doc_dong(self, han_tong: float | None = None, *, han_khong_tien_trien: float | None = None) -> bytes:
+        """Đọc một dòng kết thúc bằng \\n (hoặc phần còn lại tới EOF), đặt lại hạn sau mỗi mảnh nhận được."""
+        bo_han = _BoDemHan(khoang=han_khong_tien_trien, han_tong=han_tong)
         while True:
             self._kiem_dung()
             idx = self._than_buf.find(b"\n")
@@ -334,19 +366,20 @@ class _PhienHttp:
                 dong = bytes(self._than_buf[:idx + 1])
                 del self._than_buf[:idx + 1]
                 return dong
-            if not self._nap_than(han_tong):
+            if not self._nap_than(bo_han):
                 if self._than_buf:
                     dong = bytes(self._than_buf)
                     self._than_buf.clear()
                     return dong
                 return b""
 
-    def doc_het(self, gioi_han: int | None = None, han_tong: float | None = None) -> bytes:
+    def doc_het(self, gioi_han: int | None = None, han_tong: float | None = None, *, han_khong_tien_trien: float | None = None) -> bytes:
+        bo_han = _BoDemHan(khoang=han_khong_tien_trien, han_tong=han_tong)
         while True:
             self._kiem_dung()
             if gioi_han is not None and len(self._than_buf) >= gioi_han:
                 return bytes(self._than_buf[:gioi_han])
-            if not self._nap_than(han_tong):
+            if not self._nap_than(bo_han):
                 return bytes(self._than_buf)
 
 
@@ -418,8 +451,7 @@ def tao_lop(loi):
         def goi_json(self, duong: str, than: dict | None = None, han_tong: float | None = None):
             phien = self._mo(duong, than, han_tieu_de=han_tong)
             try:
-                han = (time.monotonic() + han_tong) if han_tong is not None else None
-                noi = phien.doc_het(han_tong=han)
+                noi = phien.doc_het(han_khong_tien_trien=han_tong)
                 if phien.status != 200:
                     raise RuntimeError(f"llama-server {duong} trả {phien.status}: {noi[:300]!r}")
                 return json.loads(noi)
@@ -450,10 +482,10 @@ def tao_lop(loi):
             try:
                 phien = self._mo("/completion", than, han_tieu_de=self.han_khong_tien_trien)
                 if phien.status != 200:
-                    noi_loi = phien.doc_het(gioi_han=4096, han_tong=time.monotonic() + self.han_khong_tien_trien)
+                    noi_loi = phien.doc_het(gioi_han=4096, han_khong_tien_trien=self.han_khong_tien_trien)
                     raise RuntimeError(f"llama-server /completion trả {phien.status}: {noi_loi[:300]!r}")
                 while True:
-                    dong = phien.doc_dong(han_tong=time.monotonic() + self.han_khong_tien_trien)
+                    dong = phien.doc_dong(han_khong_tien_trien=self.han_khong_tien_trien)
                     if not dong:
                         break
                     dong = dong.strip()
@@ -517,10 +549,10 @@ def tao_lop(loi):
             try:
                 phien = self._mo("/completion", than, han_tieu_de=self.han_khong_tien_trien)
                 if phien.status != 200:
-                    noi_loi = phien.doc_het(gioi_han=4096, han_tong=time.monotonic() + self.han_khong_tien_trien)
+                    noi_loi = phien.doc_het(gioi_han=4096, han_khong_tien_trien=self.han_khong_tien_trien)
                     raise RuntimeError(f"llama-server /completion trả {phien.status}: {noi_loi[:300]!r}")
                 while True:
-                    dong = phien.doc_dong(han_tong=time.monotonic() + self.han_khong_tien_trien)
+                    dong = phien.doc_dong(han_khong_tien_trien=self.han_khong_tien_trien)
                     if not dong:
                         break
                     dong = dong.strip()

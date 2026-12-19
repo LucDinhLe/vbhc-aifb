@@ -87,6 +87,8 @@ if os.name == "nt":
             kernel.SetInformationJobObject.restype = wintypes.BOOL
             kernel.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
             kernel.AssignProcessToJobObject.restype = wintypes.BOOL
+            kernel.GetCurrentProcess.argtypes = ()
+            kernel.GetCurrentProcess.restype = wintypes.HANDLE
             kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
             kernel.CloseHandle.restype = wintypes.BOOL
             self._kernel = kernel
@@ -104,6 +106,11 @@ if os.name == "nt":
                 err = ctypes.WinError(ctypes.get_last_error())
                 self.close()
                 raise err
+
+        def assign_current_process(self) -> None:
+            current = self._kernel.GetCurrentProcess()
+            if not self._kernel.AssignProcessToJobObject(self._handle, current):
+                raise ctypes.WinError(ctypes.get_last_error())
 
         def attach_and_resume(self, process: subprocess.Popen) -> None:
             handle = int(process._handle)
@@ -124,6 +131,27 @@ if os.name == "nt":
                     self._handle = None
 else:
     _WindowsJob = None
+
+
+_WORKER_SELF_JOB = None
+
+
+def _gan_job_bao_ve_worker() -> None:
+    """Đưa chính tiến trình worker vào Job Object KILL_ON_JOB_CLOSE (Windows 8+ hỗ trợ Job lồng nhau).
+
+    Mọi tiến trình con tạo bằng CreateProcess lập tức kế thừa Job này ở mức nhân Windows ngay khi
+    được sinh ra, khép hoàn toàn khe hở giữa CreateProcess(CREATE_SUSPENDED) và AssignProcessToJobObject (G03).
+    """
+    global _WORKER_SELF_JOB
+    if os.name != "nt" or _WindowsJob is None or _WORKER_SELF_JOB is not None:
+        return
+    job = _WindowsJob()
+    try:
+        job.assign_current_process()
+    except OSError:
+        job.close()
+        return
+    _WORKER_SELF_JOB = job
 
 
 # ======================================================================================
@@ -172,7 +200,7 @@ def gan_audit_hook() -> None:
 # ======================================================================================
 # 3. Tiện ích đường dẫn, ngày tháng, phiên bản gói
 # ======================================================================================
-_RE_NGAY_VN = re.compile(r"\A(\d{1,2})/(\d{1,2})/(\d{4})\Z")
+_RE_NGAY_VN = re.compile(r"\A(\d{2})/(\d{2})/(\d{4})\Z")
 _RE_NGAY_ISO = re.compile(r"\A(\d{4})-(\d{2})-(\d{2})\Z")
 
 
@@ -195,37 +223,89 @@ def chuyen_ngay_sang_iso(ngay: str, *, chi_ddmmyyyy: bool = False) -> str:
     return ""
 
 
-def _tien_trinh_con_song(pid: int) -> bool:
+def _trang_thai_tien_trinh(pid: int, proc: subprocess.Popen | None = None) -> str:
+    """Kiểm trạng thái tiến trình ở mức hệ điều hành: 'chet', 'song' hoặc 'khong_ro'.
+
+    Chỉ trả về 'chet' khi hệ điều hành xác nhận tiến trình đã thoát hẳn; lỗi quyền hoặc lỗi truy vấn
+    trả về 'khong_ro' để không báo nhả thành công giả (G03 / R11-04).
+    """
     if pid <= 0:
-        return False
+        return "chet"
+    if proc is not None:
+        try:
+            if proc.poll() is not None:
+                return "chet"
+        except Exception:
+            pass
     if os.name == "nt":
         PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
         STILL_ACTIVE = 259
+        WAIT_OBJECT_0 = 0
+        WAIT_TIMEOUT = 258
+        ERROR_INVALID_PARAMETER = 87
         kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        if hasattr(kernel, "OpenProcess") and hasattr(kernel.OpenProcess, "restype"):
+            kernel.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+            kernel.OpenProcess.restype = wintypes.HANDLE
+            kernel.GetExitCodeProcess.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
+            kernel.GetExitCodeProcess.restype = wintypes.BOOL
+            kernel.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+            kernel.WaitForSingleObject.restype = wintypes.DWORD
+            kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+            kernel.CloseHandle.restype = wintypes.BOOL
+        if proc is not None and getattr(proc, "_handle", None):
+            try:
+                w = kernel.WaitForSingleObject(int(proc._handle), 0)
+                if w == WAIT_OBJECT_0:
+                    return "chet"
+                if w == WAIT_TIMEOUT:
+                    return "song"
+            except Exception:
+                pass
         h = kernel.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
         if not h:
-            return False
+            err = ctypes.get_last_error()
+            return "chet" if err == ERROR_INVALID_PARAMETER else "khong_ro"
         try:
             code = ctypes.c_ulong()
             if not kernel.GetExitCodeProcess(h, ctypes.byref(code)):
-                return False
-            return code.value == STILL_ACTIVE
+                return "khong_ro"
+            if code.value != STILL_ACTIVE:
+                return "chet"
+            w = kernel.WaitForSingleObject(h, 0)
+            if w == WAIT_OBJECT_0:
+                return "chet"
+            if w == WAIT_TIMEOUT:
+                return "song"
+            return "khong_ro"
         finally:
             kernel.CloseHandle(h)
     try:
         os.kill(pid, 0)
-        return True
+        return "song"
+    except ProcessLookupError:
+        return "chet"
+    except PermissionError:
+        return "song"
     except OSError:
-        return False
+        return "khong_ro"
 
 
-def _cho_pid_chet(pid: int, han: float = 2.0) -> bool:
+def _tien_trinh_con_song(pid: int, proc: subprocess.Popen | None = None) -> bool:
+    return _trang_thai_tien_trinh(pid, proc) != "chet"
+
+
+def _cho_pid_chet(pid: int, han: float = 2.0, proc: subprocess.Popen | None = None) -> bool:
     het = time.monotonic() + max(0.0, han)
     while time.monotonic() < het:
-        if not _tien_trinh_con_song(pid):
+        if _trang_thai_tien_trinh(pid, proc) == "chet":
             return True
         time.sleep(0.03)
-    return not _tien_trinh_con_song(pid)
+    return _trang_thai_tien_trinh(pid, proc) == "chet"
+
+
+def _mo_tep_ghi_docx(duong_dan: str, mode: str = "xb"):
+    return open(duong_dan, mode)
 
 
 def chuyen_iso_sang_vn(iso: str) -> str:
@@ -314,7 +394,7 @@ class QuanLyLlama:
         self.chat_luong: str = ""
         self._stderr_buf = bytearray()
         self._stderr_khoa = threading.Lock()
-        self._khoa_tat = threading.Lock()
+        self._khoa_tat = threading.RLock()
 
     def _duong_dan_tep(self, chat_luong: str) -> tuple[Path, Path, Path]:
         exe = self.llama_exe_ghi_de or (self.goi_dir / "may-chay" / "llama-server.exe")
@@ -381,21 +461,27 @@ class QuanLyLlama:
                             pass
         except Exception:
             pass
-        return _cho_pid_chet(pid, han=2.0)
+        return _cho_pid_chet(pid, han=2.0, proc=proc)
 
     def tat(self) -> bool:
         with self._khoa_tat:
             _CONG_DUOC_PHEP[0] = None
-            job = self.job
-            proc = self.proc
-            self.job = None
-            self.proc = None
             self.cong = None
             self.khoa = ""
             self.alias = ""
             self.thiet_bi = ""
             self.chat_luong = ""
-        return self._diet_va_cho_tien_trinh(proc, job)
+            proc = self.proc
+            job = self.job
+            if proc is None and job is None:
+                return True
+            da_nha = self._diet_va_cho_tien_trinh(proc, job)
+            if da_nha:
+                self.proc = None
+                self.job = None
+                return True
+            # Giữ nguyên proc/job khi chưa xác nhận tiến trình chết để lần gọi sau không báo da_tat giả (G03).
+            return False
 
     def _khoi_chay_mot_lan(
         self,
@@ -454,21 +540,36 @@ class QuanLyLlama:
                 if job is not None:
                     job.attach_and_resume(proc)
             except FileNotFoundError:
-                self._diet_va_cho_tien_trinh(proc, job)
+                da_nha = self._diet_va_cho_tien_trinh(proc, job)
+                if not da_nha and proc is not None:
+                    with self._khoa_tat:
+                        self.proc = proc
+                        self.job = job
                 return False, "may.thieu_tep", None
             except OSError as e:
-                self._diet_va_cho_tien_trinh(proc, job)
+                da_nha = self._diet_va_cho_tien_trinh(proc, job)
+                if not da_nha and proc is not None:
+                    with self._khoa_tat:
+                        self.proc = proc
+                        self.job = job
                 winerr = getattr(e, "winerror", None)
                 if winerr in (2, 3, 5, 225, 193):
                     return False, "may.thieu_tep", winerr
                 return False, "may.thoat_som", winerr
             except BaseException:
-                self._diet_va_cho_tien_trinh(proc, job)
+                da_nha = self._diet_va_cho_tien_trinh(proc, job)
+                if not da_nha and proc is not None:
+                    with self._khoa_tat:
+                        self.proc = proc
+                        self.job = job
                 raise
 
             with self._khoa_tat:
                 if co_thoat.is_set():
-                    self._diet_va_cho_tien_trinh(proc, job)
+                    da_nha = self._diet_va_cho_tien_trinh(proc, job)
+                    if not da_nha:
+                        self.proc = proc
+                        self.job = job
                     return False, "may.thoat_som", None
                 self.proc = proc
                 self.job = job
@@ -492,7 +593,8 @@ class QuanLyLlama:
                 if rc is not None:
                     time.sleep(0.05)
                     err_txt = self._lay_stderr()
-                    self.tat()
+                    if not self.tat():
+                        return False, "may.thoat_som", rc
                     low = err_txt.lower()
                     if lan_thu + 1 < SO_LAN_THU_CONG and any(k in low for k in ("address already in use", "failed to bind", "bind failed", "cannot bind")):
                         trung_cong = True
@@ -545,8 +647,11 @@ class QuanLyLlama:
             gui_trang_thai("san_sang", self.thiet_bi)
             return True, ""
 
-        if self.dang_chay():
-            self.tat()
+        if self.proc is not None or self.job is not None:
+            if not self.tat():
+                tb = "cpu" if uu_tien_cpu else "gpu"
+                gui_trang_thai("loi", tb, ma="may.thoat_som")
+                return False, "may.thoat_som"
 
         exe, mo_hinh, lora = self._duong_dan_tep(cl)
         if not exe.is_file() or not mo_hinh.is_file() or not lora.is_file():
@@ -574,8 +679,8 @@ class QuanLyLlama:
             gui_trang_thai("san_sang", "gpu")
             return True, ""
 
-        # Không lùi CPU nếu thiếu tệp hoặc tệp mô hình hỏng
-        if ma_loi in ("may.thieu_tep", "may.khong_mo_duoc_mo_hinh") or co_thoat.is_set():
+        # Không lùi CPU nếu thiếu tệp, tệp mô hình hỏng, đang thoát hoặc tiến trình cũ chưa nhả (G03)
+        if ma_loi in ("may.thieu_tep", "may.khong_mo_duoc_mo_hinh") or co_thoat.is_set() or self.proc is not None:
             gui_trang_thai("loi", "gpu", ma=ma_loi)
             return False, ma_loi
 
@@ -1001,26 +1106,49 @@ class WorkerVBHC:
             self._kiem_dung(job_id)
 
             docx_bytes = self.xuat_docx.tao_khoi(ds_khoi)
-            # Kiểm cờ dừng ngay trước khi ghi tệp DOCX xuống đĩa (N05)
+            # Kiểm cờ dừng và ghi vào tệp tạm theo từng khối để có thể huỷ ngay giữa lúc ghi đĩa (N05)
             self._kiem_dung(job_id)
-            da_mo_tep = False
+            thu_muc_dich = os.path.dirname(duong_dan)
+            tam_tep = os.path.join(thu_muc_dich, f".vbhc-tmp-{secrets.token_hex(8)}.docx")
             try:
-                # Ghi không ghi đè theo hợp đồng giao thức (Electron đã chọn đường dẫn chưa tồn tại)
-                with open(duong_dan, "xb") as f:
-                    da_mo_tep = True
-                    f.write(docx_bytes)
+                with _mo_tep_ghi_docx(tam_tep, "xb") as f:
+                    buoc = 32768
+                    for vi_tri in range(0, len(docx_bytes), buoc):
+                        self._kiem_dung(job_id)
+                        f.write(docx_bytes[vi_tri:vi_tri + buoc])
+                    f.flush()
+                self._kiem_dung(job_id)
+
+                # Chốt nguyên tử ranh giới huỷ/hoàn tất dưới _khoa_viec (N05):
+                # hoặc huỷ sạch (không có tệp đích, trả da_dung), hoặc công bố xong (trả da_xuat).
+                with self._khoa_viec:
+                    if self._co_thoat.is_set() or self.may.co_dung.is_set() or job_id in self._tap_dung:
+                        raise self.may_llama.DaDung("")
+                    try:
+                        os.link(tam_tep, duong_dan)
+                    except FileExistsError:
+                        raise
+                    except OSError:
+                        # Dự phòng trên hệ tệp không hỗ trợ hardlink: vẫn ghi không ghi đè ('xb') dưới khoá chốt
+                        with _mo_tep_ghi_docx(duong_dan, "xb") as f_dich:
+                            f_dich.write(docx_bytes)
+                    if self._job_hien_tai == job_id:
+                        self._job_hien_tai = None
+                    self._tap_dung.discard(job_id)
+            except self.may_llama.DaDung:
+                raise
             except FileExistsError as e:
                 self._gui_viec(job_id, "loi", ma="xuat.loi_ghi_tep", thamSo={"lop": type(e).__name__})
                 return
             except OSError as e:
-                if da_mo_tep:
-                    try:
-                        if os.path.exists(duong_dan):
-                            os.remove(duong_dan)
-                    except OSError:
-                        pass
                 self._gui_viec(job_id, "loi", ma="xuat.loi_ghi_tep", thamSo={"lop": type(e).__name__})
                 return
+            finally:
+                try:
+                    if os.path.exists(tam_tep):
+                        os.remove(tam_tep)
+                except OSError:
+                    pass
 
             self._gui_viec(job_id, "da_xuat", duongDan=duong_dan, soByte=len(docx_bytes))
         except self.may_llama.DaDung:
@@ -1035,6 +1163,7 @@ class WorkerVBHC:
             self._ket_thuc_viec(job_id)
 
     def chay(self) -> int:
+        _gan_job_bao_ve_worker()
         luong_stdin = threading.Thread(target=self._luong_doc_stdin, name="vbhc-stdin", daemon=True)
         luong_stdin.start()
         self._gui({"loai": "san_sang", "phienBanGoi": doc_phien_ban_goi(self.goi_dir)})
