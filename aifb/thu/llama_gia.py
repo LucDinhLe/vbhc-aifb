@@ -37,6 +37,18 @@ VAN_BAN_MAU = (
     "Nguyễn Văn A"
 )
 
+THAN_JSON_MAU = json.dumps(
+    {
+        "mo_dau": "Thực hiện chỉ đạo của Ủy ban nhân dân tỉnh Hưng Yên, đề nghị các cơ quan triển khai:",
+        "muc": [
+            "Tổ chức rà soát, triển khai nhiệm vụ chuyển đổi số đúng tiến độ trước ngày 30/09/2025.",
+            "Báo cáo kết quả thực hiện về Ủy ban nhân dân tỉnh Hưng Yên.",
+        ],
+        "ket": "Đề nghị các sở, ban, ngành tỉnh nghiêm túc thực hiện.",
+    },
+    ensure_ascii=False,
+)
+
 TRICH_MAU = json.dumps(
     {
         "so_ky_hieu": "12/UBND-TH",
@@ -175,6 +187,7 @@ def main() -> int:
             cfg_now = _doc_cau_hinh(mo_hinh_path)
             prompt = str(req.get("prompt") or "")
             la_trich = "Đọc văn bản và trả về JSON với đúng bốn khóa" in prompt
+            la_soan_json = isinstance(req.get("json_schema"), dict)
 
             if la_trich:
                 che_do = cfg_now.get("che_do_trich", "nhanh")
@@ -199,7 +212,7 @@ def main() -> int:
                         time.sleep(0.1)
                     gui_sse({"content": "muon", "stop": True})
                 elif che_do == "phat_cham":
-                    chu_mau = TRICH_MAU if la_trich else VAN_BAN_MAU
+                    chu_mau = TRICH_MAU if la_trich else (THAN_JSON_MAU if la_soan_json else VAN_BAN_MAU)
                     buoc = 8
                     for i in range(0, len(chu_mau), buoc):
                         manh = chu_mau[i:i + buoc]
@@ -207,7 +220,7 @@ def main() -> int:
                         time.sleep(0.12)
                     gui_sse({"content": "", "stop": True})
                 else:
-                    chu_mau = TRICH_MAU if la_trich else VAN_BAN_MAU
+                    chu_mau = TRICH_MAU if la_trich else (THAN_JSON_MAU if la_soan_json else VAN_BAN_MAU)
                     buoc = 40
                     for i in range(0, len(chu_mau), buoc):
                         manh = chu_mau[i:i + buoc]

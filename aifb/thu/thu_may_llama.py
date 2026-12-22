@@ -89,6 +89,16 @@ def _tao_server(luu_yeu_cau: list[dict], che_do: dict):
                         part = payload[i:i + 12]
                         stop = (i + 12 >= len(payload))
                         gui_chunk(f"data: {json.dumps({'content': part, 'stop': stop}, ensure_ascii=False)}\n\n".encode("utf-8"))
+                elif mode == "chunk_cat_giua_dong":
+                    # Tái hiện lỗi b01f5e4a: một dòng SSE chunked dài > 4096 byte bị tách giữa hai lần recv()
+                    dem_lon = "x" * 5200
+                    d1 = f"data: {json.dumps({'content': 'A', 'stop': False}, ensure_ascii=False)}\n\n".encode("utf-8")
+                    d2 = f"data: {json.dumps({'content': 'B', 'stop': True, 'extra': dem_lon}, ensure_ascii=False)}\n\n".encode("utf-8")
+                    # Gửi d1 đủ, rồi tách d2 làm hai mảnh chunk riêng (không có \n ở mảnh đầu)
+                    gui_chunk(d1)
+                    gui_chunk(d2[:2500])
+                    time.sleep(0.05)
+                    gui_chunk(d2[2500:])
                 else:
                     for part, stop in (("Xin ", False), ("chào ", False), ("VBHC.\n", True)):
                         gui_chunk(f"data: {json.dumps({'content': part, 'stop': stop}, ensure_ascii=False)}\n\n".encode("utf-8"))
@@ -220,6 +230,31 @@ def main() -> int:
         s_sai = "CỌNG HÒA XÃ HỌI CHỦ NGHĨA VIỆT NAM\nĐộc lạp - Tự do - Hạnh phuc\nNội dung."
         s_sua = ML.sua_dau_trang(s_sai)
         kiem("sua_dau_trang sửa đúng Quốc hiệu, Tiêu ngữ", ML.QUOC_HIEU in s_sua and ML.TIEU_NGU in s_sua)
+
+        # 9. Hồi quy lỗi b01f5e4a: chunked SSE bị cắt giữa dòng (> 4096 byte) không được quay vô hạn
+        che_do.update(mode="chunk_cat_giua_dong", chunked=True)
+        may.xoa_co_dung()
+        t_ch = time.monotonic()
+        ket_ch = [""]
+        loi_ch = [None]
+
+        def _chay_ch():
+            try:
+                ket_ch[0] = may._sinh("de", 100)
+            except Exception as e:
+                loi_ch[0] = e
+
+        th = threading.Thread(target=_chay_ch, daemon=True)
+        th.start()
+        th.join(timeout=2.5)
+        if th.is_alive():
+            may.dung()
+            th.join(timeout=1.0)
+        dt_ch = time.monotonic() - t_ch
+        kiem(
+            f"chunked SSE cắt giữa dòng > 4096 byte không treo vô hạn (kq={ket_ch[0]!r}, dt={dt_ch:.2f}s, err={loi_ch[0]!r})",
+            not th.is_alive() and loi_ch[0] is None and ket_ch[0] == "AB",
+        )
     finally:
         sv.shutdown()
         sv.server_close()

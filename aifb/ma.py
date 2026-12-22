@@ -35,6 +35,14 @@ BANG_MA: dict[str, dict[str, str]] = {
         "vi": "Ô ý chỉ đạo vượt quá {toiDa} ký tự; hãy rút gọn, giữ số liệu, ngày tháng, cơ quan và việc giao.",
         "en": "Directive notes exceed {toiDa} characters; shorten them while keeping figures, dates, agencies, and tasks.",
     },
+    "tu_choi.noi_dung_chinh_qua_ngan": {
+        "vi": "Ô nội dung chính cần ít nhất {toiThieu} ký tự để soạn phần thân văn bản.",
+        "en": "Main content must be at least {toiThieu} characters long to draft the document body.",
+    },
+    "tu_choi.noi_dung_chinh_qua_dai": {
+        "vi": "Ô nội dung chính vượt quá {toiDa} ký tự; hãy rút gọn, giữ số liệu, ngày tháng, cơ quan và việc giao.",
+        "en": "Main content exceeds {toiDa} characters; shorten it while keeping figures, dates, agencies, and tasks.",
+    },
     "tu_choi.van_ban_rong": {
         "vi": "Văn bản đang trống.",
         "en": "Document text is empty.",
@@ -60,6 +68,10 @@ BANG_MA: dict[str, dict[str, str]] = {
     "canh_bao.y_chi_dao_thu_nghiem": {
         "vi": "Ô ý chỉ đạo đang ở mức thử nghiệm: mô hình chưa được huấn luyện dạng đầu vào này; cần kiểm tra kỹ xem bản nháp đã thể hiện đủ và đúng ý chưa.",
         "en": "Directive notes are experimental: the model was not trained on this input format; verify that all directives are accurately reflected.",
+    },
+    "canh_bao.dung_nguyen_van": {
+        "vi": "Bản do mô hình sinh chưa vượt qua kiểm tra nên đã đặt nguyên văn nội dung chính vào khung thể thức.",
+        "en": "Model output did not pass body checks, so the user's main content was placed verbatim into the formatted frame.",
     },
     "canh_bao.chua_phan_loai": {
         "vi": "Có cảnh báo đầu vào chưa phân loại.",
@@ -199,6 +211,26 @@ BANG_MA: dict[str, dict[str, str]] = {
     },
 
     # --- Kết quả kiểm: Nội dung tất định (noi_dung) ---
+    "kiem.than.tu_them": {
+        "vi": "Phần thân có thông tin không xuất hiện trong đầu vào ({doiTuong}).",
+        "en": "Body text contains information not present in the input ({doiTuong}).",
+    },
+    "kiem.than.bo_sot": {
+        "vi": "Phần thân bỏ sót số liệu, ngày tháng hoặc cơ quan từ nội dung chính ({doiTuong}).",
+        "en": "Body text omits figures, dates, or agencies from the main content ({doiTuong}).",
+    },
+    "kiem.than.trung_y": {
+        "vi": "Hai mục trong phần thân trùng ý từ 80% trở lên ({doiTuong}).",
+        "en": "Two items in the body overlap by at least 80% ({doiTuong}).",
+    },
+    "kiem.than.dong_la": {
+        "vi": "Phần thân có dòng viết hoa toàn bộ, chỗ trống chưa điền hoặc ký tự lạ ({doiTuong}).",
+        "en": "Body text contains an all-caps line, unfilled placeholder, or unexpected characters ({doiTuong}).",
+    },
+    "kiem.ky.thieu_ten": {
+        "vi": "Chưa nhập họ tên người ký; phần chữ ký đang để trống dòng họ tên.",
+        "en": "Signer name was not provided; the signer name line is left blank.",
+    },
     "kiem.noi_dung.cho_trong": {
         "vi": "Văn bản còn {soLuong} chỗ trống chưa điền hoặc dấu chấm lửng ({doiTuong}).",
         "en": "Document still has {soLuong} unfilled placeholder(s) or ellipsis ({doiTuong}).",
@@ -417,6 +449,11 @@ _MAP_TEN_TRUONG = {
     "Trích yếu": "trichYeu",
     "Loại văn bản": "loaiVanBan",
     "Ngày ban hành": "ngay",
+    "Địa danh": "diaDanh",
+    "Kính gửi": "kinhGui",
+    "Căn cứ": "canCu",
+    "Nội dung chính": "noiDungChinh",
+    "Chức vụ ký": "chucVuKy",
 }
 
 
@@ -448,6 +485,14 @@ def ma_tu_choi(thong_bao: str, dau_vao: dict | None = None) -> tuple[str, dict]:
     m = re.match(r"^Ý chỉ đạo dài quá\s+(\d+)\s+ký tự", s)
     if m:
         return "tu_choi.y_chi_dao_qua_dai", {"toiDa": int(m.group(1))}
+
+    m = re.match(r"^Nội dung chính ngắn dưới\s+(\d+)\s+ký tự", s)
+    if m:
+        return "tu_choi.noi_dung_chinh_qua_ngan", {"toiThieu": int(m.group(1))}
+
+    m = re.match(r"^Nội dung chính dài quá\s+(\d+)\s+ký tự", s)
+    if m:
+        return "tu_choi.noi_dung_chinh_qua_dai", {"toiDa": int(m.group(1))}
 
     if s in ("Văn bản rỗng.", "Chưa dán văn bản cũ."):
         return "tu_choi.van_ban_rong", {}

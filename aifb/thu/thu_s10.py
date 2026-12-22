@@ -179,7 +179,7 @@ class _KhachWorkerS10:
 
     def gui(self, obj: dict) -> None:
         assert self.proc.stdin is not None
-        line = (json.dumps({"giaoThuc": 1, **obj}, ensure_ascii=False) + "\n").encode("utf-8")
+        line = (json.dumps({"giaoThuc": 2, **obj}, ensure_ascii=False) + "\n").encode("utf-8")
         self.proc.stdin.write(line)
         self.proc.stdin.flush()
 
@@ -274,25 +274,33 @@ def main() -> int:
         da_gui: list[dict] = []
         w._gui = lambda td: da_gui.append(td)
 
-        # 2a. Dừng ở ranh giới hậu kiểm sau soan_nhap
+        # 2a. Dừng ở ranh giới hậu kiểm sau soan_theo_khung
         w.quan_ly_llama.dang_chay = lambda: True
 
-        def fake_soan_nhap(*a, **kw):
-            # Giả lập nhận lệnh dừng ngay khi soan_nhap vừa xong, trước pha hậu kiểm
-            w.may.co_dung.set()
-            return {"ban_nhap": "Văn bản đã sinh", "canh_bao": [], "co": [], "the_thuc": {}}
+        goc_soan_khung = w.than.soan_theo_khung
 
-        w.may.soan_nhap = fake_soan_nhap
+        def fake_soan_khung(*a, **kw):
+            # Giả lập nhận lệnh dừng ngay khi soan_theo_khung vừa xong, trước pha hậu kiểm
+            w.may.co_dung.set()
+            return {"vanBan": "Văn bản đã sinh", "cachViet": "mo_hinh", "kiemThan": []}
+
+        w.than.soan_theo_khung = fake_soan_khung
         da_gui.clear()
-        w._xu_ly_soan({
-            "jobId": "j-n05-haukiem",
-            "loaiVanBan": "Công văn",
-            "coQuan": "UBND tỉnh A",
-            "soKyHieu": "12/UBND-TH",
-            "ngay": "15/08/2025",
-            "trichYeu": "Thử dừng pha hậu kiểm",
-            "yChiDao": "",
-        })
+        try:
+            w._xu_ly_soan({
+                "jobId": "j-n05-haukiem",
+                "loaiVanBan": "Công văn",
+                "coQuan": "UBND tỉnh A",
+                "soKyHieu": "12/UBND-TH",
+                "ngay": "15/08/2025",
+                "diaDanh": "Tỉnh A",
+                "trichYeu": "Thử dừng pha hậu kiểm",
+                "kinhGui": ["Các sở, ban, ngành"],
+                "noiDungChinh": "Triển khai thực hiện nhiệm vụ theo kế hoạch của UBND tỉnh A trong năm 2025.",
+                "chucVuKy": ["CHỦ TỊCH"],
+            })
+        finally:
+            w.than.soan_theo_khung = goc_soan_khung
         kiem(
             f"N05: dừng ở ranh giới hậu kiểm trả da_dung, không trả ket_qua_soan ({da_gui})",
             len(da_gui) == 1 and da_gui[0].get("loai") == "da_dung" and da_gui[0].get("toanVan") == "Văn bản đã sinh",
@@ -392,8 +400,11 @@ def main() -> int:
                 "coQuan": "UBND tỉnh A",
                 "soKyHieu": "12/UBND-TH",
                 "ngay": "15/08/2025",
+                "diaDanh": "Tỉnh A",
                 "trichYeu": "Thử quá hạn stream",
-                "yChiDao": "",
+                "kinhGui": ["Các sở, ban, ngành"],
+                "noiDungChinh": "Triển khai thực hiện nhiệm vụ theo kế hoạch của UBND tỉnh A trong năm 2025.",
+                "chucVuKy": ["CHỦ TỊCH"],
             })
             ds_qh = khach.nhan_toi({"loi", "ket_qua_soan", "da_dung"}, job_id="j-n05-stream-timeout", han=5.0)
             dt_qh = time.monotonic() - t0
@@ -504,7 +515,7 @@ def main() -> int:
             assert p_eof.stdout is not None and p_eof.stdin is not None
             dong0 = json.loads(p_eof.stdout.readline().decode("utf-8"))
             assert dong0.get("loai") == "san_sang"
-            p_eof.stdin.write(b'{"giaoThuc":1,"loai":"khoi_dong","chatLuong":"q4","uuTienCpu":true}\n')
+            p_eof.stdin.write(b'{"giaoThuc":2,"loai":"khoi_dong","chatLuong":"q4","uuTienCpu":true}\n')
             p_eof.stdin.flush()
             while True:
                 d = json.loads(p_eof.stdout.readline().decode("utf-8"))
@@ -512,7 +523,7 @@ def main() -> int:
                     break
             pid_l = int(pid_eof.read_text(encoding="utf-8").strip())
             # Bắt đầu kiem_lai đồng bộ chậm 4 giây, chờ 0.2s rồi đóng stdin (EOF)
-            p_eof.stdin.write(b'{"giaoThuc":1,"loai":"kiem_lai","jobId":"j-eof-sync","vanBan":"Noi dung thu"}\n')
+            p_eof.stdin.write(b'{"giaoThuc":2,"loai":"kiem_lai","jobId":"j-eof-sync","vanBan":"Noi dung thu"}\n')
             p_eof.stdin.flush()
             time.sleep(0.2)
             t0 = time.monotonic()

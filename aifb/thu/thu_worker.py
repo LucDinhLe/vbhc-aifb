@@ -129,7 +129,8 @@ class _KhachWorker:
 
     def gui(self, obj: dict) -> None:
         assert self.proc.stdin is not None
-        line = (json.dumps({"giaoThuc": 1, **obj}, ensure_ascii=False) + "\n").encode("utf-8")
+        td = {"giaoThuc": 2, **obj} if "giaoThuc" not in obj else obj
+        line = (json.dumps(td, ensure_ascii=False) + "\n").encode("utf-8")
         self.proc.stdin.write(line)
         self.proc.stdin.flush()
 
@@ -236,7 +237,12 @@ def main() -> int:
         try:
             # 2. san_sang
             td0 = khach.nhan(han=30.0)
-            kiem(f"nhận san_sang đúng giaoThuc=1 và phienBanGoi ({td0})", td0 is not None and td0.get("loai") == "san_sang" and td0.get("phienBanGoi") == "43.1.0-thu")
+            kiem(f"nhận san_sang đúng giaoThuc=2 và phienBanGoi ({td0})", td0 is not None and td0.get("giaoThuc") == 2 and td0.get("loai") == "san_sang" and td0.get("phienBanGoi") == "43.1.0-thu")
+
+            # 2b. từ chối giaoThuc=1
+            khach.gui({"giaoThuc": 1, "loai": "soan", "jobId": "j-gt1"})
+            ds_gt1 = khach.nhan_toi({"loi"}, job_id="j-gt1", han=5.0)
+            kiem("từ chối thông điệp giaoThuc=1 bằng worker.thong_diep_khong_hop_le", bool(ds_gt1) and ds_gt1[-1].get("loai") == "loi" and ds_gt1[-1].get("ma") == "worker.thong_diep_khong_hop_le")
 
             # 3. khoi_dong: lỗi GPU Vulkan -> tự lùi CPU (-ngl 0)
             khach.gui({"loai": "khoi_dong", "chatLuong": "q4", "uuTienCpu": False})
@@ -265,22 +271,37 @@ def main() -> int:
                 and logs[1]["api_key_len"] == 64,
             )
 
-            # 4. soan thành công + stream chu + ket_qua_soan
+            # 4. soan thành công (giaoThuc 2) + stream chu + ket_qua_soan (có cachViet, không có canh_bao.ty_le_sach_2026)
             khach.gui({
                 "loai": "soan",
                 "jobId": "j-soan-1",
                 "loaiVanBan": "Công văn",
                 "coQuan": "Ủy ban nhân dân tỉnh Hưng Yên",
                 "soKyHieu": "12/UBND-TH",
-                "ngay": "15/08/2025",
+                "ngay": "15/08/2026",
+                "diaDanh": "Hưng Yên",
                 "trichYeu": f"Triển khai nhiệm vụ {DAU_BI_MAT}",
-                "yChiDao": "",
+                "kinhGui": ["Các sở, ban, ngành tỉnh"],
+                "noiDungChinh": "Tổ chức rà soát, triển khai nhiệm vụ chuyển đổi số đúng tiến độ trước ngày 30/09/2025 và báo cáo kết quả thực hiện về Ủy ban nhân dân tỉnh Hưng Yên.",
+                "noiNhan": [],
+                "donViLuu": "TH",
+                "chucVuKy": ["CHỦ TỊCH"],
+                "nguoiKy": "",
             })
             ds_soan = khach.nhan_toi({"ket_qua_soan", "loi", "tu_choi"}, job_id="j-soan-1")
             cuoi_s = ds_soan[-1] if ds_soan else {}
             seqs_s = [x.get("seq") for x in ds_soan]
             kiem("soan trả ket_qua_soan với seq tăng dần từ 1", cuoi_s.get("loai") == "ket_qua_soan" and seqs_s == list(range(1, len(seqs_s) + 1)))
-            kiem("ket_qua_soan có vanBan, kiem, mocDuLieu, canhBao", bool(cuoi_s.get("vanBan")) and isinstance(cuoi_s.get("kiem"), list) and isinstance(cuoi_s.get("mocDuLieu"), dict) and isinstance(cuoi_s.get("canhBao"), list))
+            kiem(
+                "ket_qua_soan có vanBan, cachViet, kiem (có kiem.ky.thieu_ten), mocDuLieu, canhBao không còn ty_le_sach_2026",
+                bool(cuoi_s.get("vanBan"))
+                and cuoi_s.get("cachViet") in ("mo_hinh", "nguyen_van")
+                and isinstance(cuoi_s.get("kiem"), list)
+                and any(x.get("ma") == "kiem.ky.thieu_ten" for x in cuoi_s.get("kiem") or [])
+                and isinstance(cuoi_s.get("mocDuLieu"), dict)
+                and isinstance(cuoi_s.get("canhBao"), list)
+                and not any(x.get("ma") == "canh_bao.ty_le_sach_2026" for x in cuoi_s.get("canhBao") or []),
+            )
 
             # 5. tu_choi loại ngoài phạm vi
             khach.gui({
@@ -290,8 +311,10 @@ def main() -> int:
                 "coQuan": "UBND tỉnh Hưng Yên",
                 "soKyHieu": "05/CT-UBND",
                 "ngay": "15/08/2025",
+                "diaDanh": "Hưng Yên",
                 "trichYeu": "Thử từ chối",
-                "yChiDao": "",
+                "noiDungChinh": "Nội dung chính đủ ba mươi ký tự để thử từ chối loại Chỉ thị.",
+                "chucVuKy": ["CHỦ TỊCH"],
             })
             ds_tc = khach.nhan_toi({"tu_choi", "loi"}, job_id="j-tc-1")
             kiem("từ chối loại Chỉ thị bằng mã tu_choi.loai_ngoai_pham_vi", bool(ds_tc) and ds_tc[-1].get("loai") == "tu_choi" and ds_tc[-1].get("ma") == "tu_choi.loai_ngoai_pham_vi")
@@ -322,8 +345,11 @@ def main() -> int:
                 "coQuan": "UBND tỉnh Hưng Yên",
                 "soKyHieu": "13/UBND-TH",
                 "ngay": "15/08/2025",
+                "diaDanh": "Hưng Yên",
                 "trichYeu": "Thử dừng pha chờ chữ đầu",
-                "yChiDao": "",
+                "kinhGui": ["Các sở, ban, ngành tỉnh"],
+                "noiDungChinh": "Triển khai nhiệm vụ chuyển đổi số trước ngày 30/09/2025 và báo cáo UBND tỉnh.",
+                "chucVuKy": ["CHỦ TỊCH"],
             })
             time.sleep(0.25)
             t0 = time.monotonic()
@@ -341,8 +367,11 @@ def main() -> int:
                 "coQuan": "UBND tỉnh Hưng Yên",
                 "soKyHieu": "14/UBND-TH",
                 "ngay": "15/08/2025",
+                "diaDanh": "Hưng Yên",
                 "trichYeu": "Thử dừng pha đang phát chữ",
-                "yChiDao": "",
+                "kinhGui": ["Các sở, ban, ngành tỉnh"],
+                "noiDungChinh": "Triển khai nhiệm vụ chuyển đổi số trước ngày 30/09/2025 và báo cáo UBND tỉnh.",
+                "chucVuKy": ["CHỦ TỊCH"],
             })
             # Đợi nhận ít nhất 1 ảnh chụp chữ (hoặc 0.55s)
             time.sleep(0.55)

@@ -315,18 +315,19 @@ class _PhienHttp:
         if self._chunked:
             if self._chunk_het:
                 return False
+            truoc = len(self._than_buf)
             can_them = self._giai_ma_chunk()
-            if self._than_buf:
+            if len(self._than_buf) > truoc:
                 return True
             if not can_them:
                 return False
-            while not self._than_buf and not self._chunk_het:
+            while len(self._than_buf) == truoc and not self._chunk_het:
                 manh = self._nhan_them(bo_han)
                 if not manh:
                     return False
                 self._buf.extend(manh)
                 self._giai_ma_chunk()
-            return bool(self._than_buf)
+            return len(self._than_buf) > truoc
 
         # Không chunked
         if self._buf:
@@ -528,6 +529,88 @@ def tao_lop(loi):
                             "toi_chu_dau_giay": None if dau is None else round(dau, 2),
                             "cat_lap": cat_lap, "n_predict": max_tokens, "timings": thoi})
             return tl
+
+        def sinh_json(
+            self,
+            he: str,
+            de: str,
+            json_schema: dict,
+            *,
+            max_tokens: int = 1600,
+            lora_scale: float | None = None,
+            tien_do=None,
+        ) -> tuple[str, dict]:
+            """Sinh chuỗi JSON theo json_schema (giải mã tham lam), chọn bật/tắt LoRA theo yêu cầu."""
+            if self.co_dung.is_set():
+                raise DaDung("")
+            than = {
+                "prompt": mau_qwen3(he, de),
+                "n_predict": max_tokens,
+                "stream": True,
+                "cache_prompt": True,
+                "temperature": 0.0,
+                "top_k": 1,
+                "repeat_penalty": 1.0,
+                "json_schema": json_schema,
+            }
+            if lora_scale is not None:
+                than["lora"] = [{"id": 0, "scale": float(lora_scale)}]
+            t0 = time.monotonic()
+            dau: float | None = None
+            tl = ""
+            lan = 0.0
+            thoi: dict = {}
+            phien = None
+            try:
+                phien = self._mo("/completion", than, han_tieu_de=self.han_khong_tien_trien)
+                if phien.status != 200:
+                    noi_loi = phien.doc_het(gioi_han=4096, han_khong_tien_trien=self.han_khong_tien_trien)
+                    raise RuntimeError(f"llama-server /completion trả {phien.status}: {noi_loi[:300]!r}")
+                while True:
+                    dong = phien.doc_dong(han_khong_tien_trien=self.han_khong_tien_trien)
+                    if not dong:
+                        break
+                    dong = dong.strip()
+                    if not dong.startswith(b"data:"):
+                        continue
+                    phan = dong[5:].strip()
+                    if not phan or phan == b"[DONE]":
+                        break
+                    d = json.loads(phan)
+                    if "error" in d:
+                        raise RuntimeError(f"llama-server báo lỗi: {d['error']}")
+                    chu = d.get("content", "")
+                    if chu and dau is None:
+                        dau = time.monotonic() - t0
+                    tl += chu
+                    if tien_do and chu and time.monotonic() - lan > 0.25:
+                        tien_do(tl)
+                        lan = time.monotonic()
+                    if d.get("stop"):
+                        thoi = d.get("timings") or {}
+                        break
+            except DaDung:
+                if tien_do and tl:
+                    try:
+                        tien_do(tl)
+                    except Exception:
+                        pass
+                raise DaDung(tl) from None
+            finally:
+                if phien is not None:
+                    phien.dong()
+            giay_xong = round(time.monotonic() - t0, 3)
+            giay_dau = None if dau is None else round(dau, 3)
+            thong_so = {
+                "viec": "sinh_json",
+                "giay_chu_dau": giay_dau,
+                "giay_xong": giay_xong,
+                "lora_scale": lora_scale,
+                "n_predict": max_tokens,
+                "timings": thoi,
+            }
+            self.do.append(thong_so)
+            return tl, thong_so
 
         def hau_xu_ly(self, tho, cb):
             if self.co_dung.is_set():

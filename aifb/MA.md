@@ -12,6 +12,8 @@ Tài liệu khai báo đầy đủ mã trả về từ worker Python (`vbhc/aifb
 | `tu_choi.ngay_sai_dang` | `ngay` | Ngày ban hành "{ngay}" không hợp lệ (cần đúng dạng dd/mm/yyyy). | Issue date "{ngay}" is invalid (expected dd/mm/yyyy). |
 | `tu_choi.ngay_truoc_nd30` | `moc` | Ngày ban hành trước 05/03/2020: Nghị định 30/2020/NĐ-CP chưa có hiệu lực, nằm ngoài phạm vi dữ liệu. | Issue date is before 05/03/2020: Decree 30/2020/ND-CP was not yet in effect and is outside data scope. |
 | `tu_choi.y_chi_dao_qua_dai` | `toiDa` | Ô ý chỉ đạo vượt quá {toiDa} ký tự; hãy rút gọn, giữ số liệu, ngày tháng, cơ quan và việc giao. | Directive notes exceed {toiDa} characters; shorten them while keeping figures, dates, agencies, and tasks. |
+| `tu_choi.noi_dung_chinh_qua_ngan` | `toiThieu` | Ô nội dung chính cần ít nhất {toiThieu} ký tự để soạn phần thân văn bản. | Main content must be at least {toiThieu} characters long to draft the document body. |
+| `tu_choi.noi_dung_chinh_qua_dai` | `toiDa` | Ô nội dung chính vượt quá {toiDa} ký tự; hãy rút gọn, giữ số liệu, ngày tháng, cơ quan và việc giao. | Main content exceeds {toiDa} characters; shorten it while keeping figures, dates, agencies, and tasks. |
 | `tu_choi.van_ban_rong` | *(trống)* | Văn bản đang trống. | Document text is empty. |
 | `tu_choi.van_ban_qua_dai` | `toiDa` | Văn bản vượt quá giới hạn {toiDa} ký tự. | Document text exceeds the {toiDa}-character limit. |
 | `tu_choi.khong_hop_le` | *(trống)* | Đầu vào không hợp lệ hoặc nằm ngoài phạm vi hỗ trợ. | Input is invalid or outside the supported scope. |
@@ -23,6 +25,7 @@ Tài liệu khai báo đầy đủ mã trả về từ worker Python (`vbhc/aifb
 | `canh_bao.ty_le_sach_2026` | `nam`, `tyLeSach` | Văn bản từ năm {nam}: trên tập đo ngoài huấn luyện chỉ {tyLeSach}% bản nháp không có cờ kiểm, phần lớn lệch tên cơ quan hoặc địa danh theo thời điểm. Cần rà soát kỹ tên người và tên cơ quan. | Document dated from {nam}: only {tyLeSach}% of drafts had zero check flags on unseen test cases, mostly agency or place-name changes. Review personal and agency names carefully. |
 | `canh_bao.ky_hieu_khong_khop_loai` | `loai`, `vietTat` | Ký hiệu của loại "{loai}" thường có chữ viết tắt "{vietTat}" (ví dụ 12/{vietTat}-UBND). | Document code for "{loai}" typically includes abbreviation "{vietTat}" (e.g. 12/{vietTat}-UBND). |
 | `canh_bao.y_chi_dao_thu_nghiem` | *(trống)* | Ô ý chỉ đạo đang ở mức thử nghiệm: mô hình chưa được huấn luyện dạng đầu vào này; cần kiểm tra kỹ xem bản nháp đã thể hiện đủ và đúng ý chưa. | Directive notes are experimental: the model was not trained on this input format; verify that all directives are accurately reflected. |
+| `canh_bao.dung_nguyen_van` | *(trống)* | Bản do mô hình sinh chưa vượt qua kiểm tra nên đã đặt nguyên văn nội dung chính vào khung thể thức. | Model output did not pass body checks, so the user's main content was placed verbatim into the formatted frame. |
 | `canh_bao.chua_phan_loai` | *(trống)* | Có cảnh báo đầu vào chưa phân loại. | There is an unclassified input warning. |
 
 ## 3. Kết quả kiểm (`kiem.*`)
@@ -118,6 +121,16 @@ Mỗi mục kiểm có dạng `{nhom, ma, trangThai, thamSo}` với `trangThai` 
 | `kiem.the_thuc.thieu_ket_thuc` | `canh_bao` | `canCu` | Nội dung chưa có dấu kết thúc "./.". | Body text is missing the "./." ending mark. |
 | `kiem.the_thuc.khong_xac_dinh` | `chua_kiem_duoc` | `lyDo`, `maLuat?` | Một luật thể thức chưa xác định được trên bản văn bản hiện tại. | A formatting rule could not be determined on the current text. |
 | `kiem.the_thuc.da_kiem` | `da_kiem` | `soLuat` | Đã kiểm {soLuat} luật thể thức trên văn bản chữ theo Nghị định 30/2020/NĐ-CP. | Checked {soLuat} text-level formatting rules under Decree 30/2020/ND-CP. |
+
+### 3.9 Nhóm `than` và `ky` (soạn theo khung, giaoThuc 2)
+
+| Mã | Trạng thái | `thamSo` | Tiếng Việt mẫu | Tiếng Anh mẫu |
+| --- | --- | --- | --- | --- |
+| `kiem.than.tu_them` | `canh_bao` | `doiTuong`, `danhSach` | Phần thân có thông tin không xuất hiện trong đầu vào ({doiTuong}). | Body text contains information not present in the input ({doiTuong}). |
+| `kiem.than.bo_sot` | `canh_bao` | `doiTuong`, `danhSach` | Phần thân bỏ sót số liệu, ngày tháng hoặc cơ quan từ nội dung chính ({doiTuong}). | Body text omits figures, dates, or agencies from the main content ({doiTuong}). |
+| `kiem.than.trung_y` | `canh_bao` | `doiTuong`, `cap` | Hai mục trong phần thân trùng ý từ 80% trở lên ({doiTuong}). | Two items in the body overlap by at least 80% ({doiTuong}). |
+| `kiem.than.dong_la` | `canh_bao` | `doiTuong`, `danhSach` | Phần thân có dòng viết hoa toàn bộ, chỗ trống chưa điền hoặc ký tự lạ ({doiTuong}). | Body text contains an all-caps line, unfilled placeholder, or unexpected characters ({doiTuong}). |
+| `kiem.ky.thieu_ten` | `canh_bao` | *(trống)* | Chưa nhập họ tên người ký; phần chữ ký đang để trống dòng họ tên. | Signer name was not provided; the signer name line is left blank. |
 
 ## 4. Lý do chưa kiểm được (`thamSo.lyDo`)
 

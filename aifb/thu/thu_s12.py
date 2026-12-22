@@ -395,7 +395,7 @@ def main() -> int:
                 assert p_khe.stdout is not None and p_khe.stdin is not None
                 dong0 = json.loads(p_khe.stdout.readline().decode("utf-8"))
                 assert dong0.get("loai") == "san_sang"
-                p_khe.stdin.write(b'{"giaoThuc":1,"loai":"khoi_dong","chatLuong":"q4","uuTienCpu":true}\n')
+                p_khe.stdin.write(b'{"giaoThuc":2,"loai":"khoi_dong","chatLuong":"q4","uuTienCpu":true}\n')
                 p_khe.stdin.flush()
                 t0 = time.monotonic()
                 while not pid_khe.is_file() and time.monotonic() - t0 < 5.0:

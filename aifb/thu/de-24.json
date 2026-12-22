@@ -1,0 +1,601 @@
+[
+  {
+    "so": 1,
+    "nhan": "cv-01-lam-dong-ai",
+    "doDai": "trung_binh",
+    "loaiVanBan": "Công văn",
+    "coQuan": "Ủy ban nhân dân tỉnh Lâm Đồng",
+    "soKyHieu": "1245/UBND-VX",
+    "ngay": "23/12/2026",
+    "diaDanh": "Lâm Đồng",
+    "trichYeu": "Triển khai tập huấn ứng dụng trí tuệ nhân tạo cho cán bộ, công chức",
+    "kinhGui": [
+      "Các sở, ban, ngành thuộc tỉnh",
+      "Ủy ban nhân dân các xã, phường, đặc khu"
+    ],
+    "canCu": [],
+    "noiDungChinh": "Giao Sở Khoa học và Công nghệ chủ trì, tổ chức 03 lớp tập huấn cho 150 cán bộ, công chức trước ngày 31/3/2027. Các sở, ban, ngành và UBND các xã, phường cử người phụ trách, gửi danh sách về Sở Khoa học và Công nghệ trước ngày 15/01/2027. Không đưa văn bản mật và dữ liệu cá nhân vào công cụ AI trực tuyến. Báo cáo kết quả về UBND tỉnh trước ngày 30/6/2027.",
+    "noiNhan": [],
+    "donViLuu": "VX",
+    "chucVuKy": [
+      "TM. ỦY BAN NHÂN DÂN",
+      "KT. CHỦ TỊCH",
+      "PHÓ CHỦ TỊCH"
+    ],
+    "nguoiKy": ""
+  },
+  {
+    "so": 2,
+    "nhan": "cv-02-bac-ninh-tai-san",
+    "doDai": "ngan",
+    "loaiVanBan": "Công văn",
+    "coQuan": "Sở Tài chính tỉnh Bắc Ninh",
+    "soKyHieu": "218/STC-QLCS",
+    "ngay": "06/01/2027",
+    "diaDanh": "Bắc Ninh",
+    "trichYeu": "Báo cáo kết quả rà soát trụ sở làm việc và tài sản công",
+    "kinhGui": [
+      "Ủy ban nhân dân tỉnh Bắc Ninh"
+    ],
+    "canCu": [],
+    "noiDungChinh": "Sở Tài chính tỉnh Bắc Ninh đã hoàn thành kiểm kê 12 trụ sở làm việc dôi dư và đề xuất phương án sắp xếp lại trước ngày 20/01/2027. Đề nghị UBND tỉnh Bắc Ninh xem xét, phê duyệt phương án bàn giao 04 cơ sở cho đơn vị sự nghiệp công lập.",
+    "noiNhan": [
+      "Như trên",
+      "Giám đốc Sở"
+    ],
+    "donViLuu": "QLCS",
+    "chucVuKy": [
+      "GIÁM ĐỐC"
+    ],
+    "nguoiKy": "Nguyễn Minh Hải"
+  },
+  {
+    "so": 3,
+    "nhan": "cv-03-da-nang-thoat-nuoc",
+    "doDai": "trung_binh",
+    "loaiVanBan": "Công văn",
+    "coQuan": "Ủy ban nhân dân thành phố Đà Nẵng",
+    "soKyHieu": "642/UBND-ĐT",
+    "ngay": "12/02/2027",
+    "diaDanh": "Đà Nẵng",
+    "trichYeu": "Kiểm tra, nạo vét hệ thống thoát nước đô thị năm 2027",
+    "kinhGui": [
+      "Sở Xây dựng",
+      "Sở Nông nghiệp và Môi trường"
+    ],
+    "canCu": [],
+    "noiDungChinh": "Giao Sở Xây dựng chủ trì kiểm tra, nạo vét 04 tuyến thoát nước chính trước ngày 15/04/2027 với tổng kinh phí dự kiến 3,5 tỷ đồng. Sở Nông nghiệp và Môi trường phối hợp giám sát việc thu gom, vận chuyển bùn thải đúng nơi quy định. Hai cơ quan tổng hợp kết quả, báo cáo UBND thành phố Đà Nẵng trước ngày 30/04/2027.",
+    "noiNhan": [],
+    "donViLuu": "ĐT",
+    "chucVuKy": [
+      "TM. ỦY BAN NHÂN DÂN",
+      "KT. CHỦ TỊCH",
+      "PHÓ CHỦ TỊCH"
+    ],
+    "nguoiKy": "Trần Văn Khánh"
+  },
+  {
+    "so": 4,
+    "nhan": "cv-04-bo-khcn-att",
+    "doDai": "trung_binh",
+    "loaiVanBan": "Công văn",
+    "coQuan": "Bộ Khoa học và Công nghệ",
+    "soKyHieu": "315/BKHCN-CATTT",
+    "ngay": "04/01/2027",
+    "diaDanh": "Hà Nội",
+    "trichYeu": "Rà soát an toàn thông tin hệ thống giải quyết thủ tục hành chính",
+    "kinhGui": [
+      "Ủy ban nhân dân các tỉnh, thành phố trực thuộc trung ương",
+      "Sở Khoa học và Công nghệ các tỉnh, thành phố",
+      "Văn phòng Bộ"
+    ],
+    "canCu": [],
+    "noiDungChinh": "Đề nghị UBND các tỉnh, thành phố chỉ đạo rà soát, kiểm tra lỗ hổng bảo mật đối với hệ thống giải quyết thủ tục hành chính và hoàn thành đánh giá trước ngày 28/02/2027. Sở Khoa học và Công nghệ các tỉnh, thành phố cử 01 cán bộ đầu mối gửi danh sách về Bộ Khoa học và Công nghệ trước ngày 15/01/2027. Văn phòng Bộ tổng hợp tình hình triển khai của các địa phương trước ngày 10/03/2027.",
+    "noiNhan": [],
+    "donViLuu": "CATTT",
+    "chucVuKy": [
+      "KT. BỘ TRƯỞNG",
+      "THỨ TRƯỞNG"
+    ],
+    "nguoiKy": "Phạm Hoàng Nam"
+  },
+  {
+    "so": 5,
+    "nhan": "cv-05-nghe-an-truong-hoc",
+    "doDai": "dai",
+    "loaiVanBan": "Công văn",
+    "coQuan": "Ủy ban nhân dân tỉnh Nghệ An",
+    "soKyHieu": "1508/UBND-KGVX",
+    "ngay": "18/03/2027",
+    "diaDanh": "Nghệ An",
+    "trichYeu": "Rà soát cơ sở vật chất và bố trí phòng học tại các điểm trường vùng cao năm 2027",
+    "kinhGui": [
+      "Sở Giáo dục và Đào tạo",
+      "Sở Tài chính",
+      "Ủy ban nhân dân các xã, phường"
+    ],
+    "canCu": [],
+    "noiDungChinh": "Giao Sở Giáo dục và Đào tạo chủ trì, phối hợp với UBND các xã, phường kiểm tra thực tế cơ sở vật chất tại 45 điểm trường vùng cao trên địa bàn tỉnh trước ngày 10/05/2027. Lập danh mục sửa chữa khẩn cấp các hạng mục xuống cấp và đề xuất xây dựng mới 18 phòng học kiên cố, bảo đảm đưa vào sử dụng trước ngày 25/08/2027. Giao Sở Tài chính thẩm định dự toán kinh phí 24 tỷ đồng và tham mưu phương án cân đối nguồn vốn gửi UBND tỉnh trước ngày 20/05/2027. Sở Giáo dục và Đào tạo chịu trách nhiệm tổng hợp đầy đủ số liệu học sinh, giáo viên và nhu cầu thiết bị dạy học, báo cáo UBND tỉnh Nghệ An trước ngày 30/05/2027.",
+    "noiNhan": [
+      "Như trên",
+      "Chủ tịch, các Phó Chủ tịch UBND tỉnh"
+    ],
+    "donViLuu": "KGVX",
+    "chucVuKy": [
+      "TM. ỦY BAN NHÂN DÂN",
+      "KT. CHỦ TỊCH",
+      "PHÓ CHỦ TỊCH"
+    ],
+    "nguoiKy": "Lê Quang Vinh"
+  },
+  {
+    "so": 6,
+    "nhan": "cv-06-hung-yen-gop-y",
+    "doDai": "ngan",
+    "loaiVanBan": "Công văn",
+    "coQuan": "Sở Nội vụ tỉnh Hưng Yên",
+    "soKyHieu": "89/SNV-TCBC",
+    "ngay": "05/01/2027",
+    "diaDanh": "Hưng Yên",
+    "trichYeu": "Đề nghị góp ý dự thảo quy chế phối hợp quản lý biên chế",
+    "kinhGui": [
+      "Sở Tư pháp tỉnh Hưng Yên"
+    ],
+    "canCu": [],
+    "noiDungChinh": "Đề nghị Sở Tư pháp tỉnh Hưng Yên nghiên cứu, cho ý kiến góp ý bằng văn bản đối với dự thảo quy chế phối hợp quản lý biên chế hành chính, gửi lại Sở Nội vụ tỉnh Hưng Yên trước ngày 12/01/2027 để tổng hợp trình UBND tỉnh.",
+    "noiNhan": [],
+    "donViLuu": "TCBC",
+    "chucVuKy": [
+      "KT. GIÁM ĐỐC",
+      "PHÓ GIÁM ĐỐC"
+    ],
+    "nguoiKy": ""
+  },
+  {
+    "so": 7,
+    "nhan": "tb-07-khanh-hoa-tiep-dan",
+    "doDai": "ngan",
+    "loaiVanBan": "Thông báo",
+    "coQuan": "Ủy ban nhân dân tỉnh Khánh Hòa",
+    "soKyHieu": "14/TB-UBND",
+    "ngay": "05/01/2027",
+    "diaDanh": "Khánh Hòa",
+    "trichYeu": "Về lịch tiếp công dân định kỳ tháng 01 năm 2027",
+    "kinhGui": [],
+    "canCu": [],
+    "noiDungChinh": "Ủy ban nhân dân tỉnh Khánh Hòa tổ chức tiếp công dân định kỳ vào ngày 12/01/2027 và ngày 26/01/2027, bắt đầu từ 08 giờ tại Trụ sở Tiếp công dân tỉnh. Đề nghị các sở, ban, ngành liên quan cử đại diện tham dự đầy đủ.",
+    "noiNhan": [
+      "Các sở, ban, ngành tỉnh",
+      "UBND các xã, phường"
+    ],
+    "donViLuu": "BTCD",
+    "chucVuKy": [
+      "TL. CHỦ TỊCH",
+      "CHÁNH VĂN PHÒNG"
+    ],
+    "nguoiKy": "Võ Thành Trung"
+  },
+  {
+    "so": 8,
+    "nhan": "tb-08-hai-phong-attp",
+    "doDai": "trung_binh",
+    "loaiVanBan": "Thông báo",
+    "coQuan": "Sở Y tế thành phố Hải Phòng",
+    "soKyHieu": "52/TB-SYT",
+    "ngay": "22/01/2027",
+    "diaDanh": "Hải Phòng",
+    "trichYeu": "Kết quả kiểm tra an toàn thực phẩm đợt 1 năm 2027",
+    "kinhGui": [],
+    "canCu": [],
+    "noiDungChinh": "Từ ngày 05/01/2027 đến ngày 18/01/2027, Sở Y tế thành phố Hải Phòng đã kiểm tra 28 cơ sở kinh doanh dịch vụ ăn uống. Kết quả có 25 cơ sở đáp ứng đầy đủ điều kiện vệ sinh an toàn thực phẩm và 03 cơ sở còn tồn tại về lưu mẫu thức ăn. Yêu cầu 03 cơ sở này hoàn thành khắc phục, gửi báo cáo về Sở Y tế trước ngày 10/02/2027.",
+    "noiNhan": [
+      "UBND thành phố Hải Phòng",
+      "Các cơ sở được kiểm tra"
+    ],
+    "donViLuu": "NVY",
+    "chucVuKy": [
+      "GIÁM ĐỐC"
+    ],
+    "nguoiKy": "Đặng Thị Mai"
+  },
+  {
+    "so": 9,
+    "nhan": "tb-09-dong-nai-ket-luan",
+    "doDai": "trung_binh",
+    "loaiVanBan": "Thông báo",
+    "coQuan": "Văn phòng Ủy ban nhân dân tỉnh Đồng Nai",
+    "soKyHieu": "76/TB-VPUBND",
+    "ngay": "09/01/2027",
+    "diaDanh": "Đồng Nai",
+    "trichYeu": "Kết luận của Phó Chủ tịch UBND tỉnh Trần Quốc Tuấn về tiến độ khu tái định cư",
+    "kinhGui": [],
+    "canCu": [],
+    "noiDungChinh": "Ngày 08/01/2027, Phó Chủ tịch UBND tỉnh Trần Quốc Tuấn chủ trì cuộc họp về tiến độ giải phóng mặt bằng 14 ha khu tái định cư. Giao Sở Nông nghiệp và Môi trường hoàn tất hồ sơ định giá đất trước ngày 20/02/2027. Giao Sở Tài chính rà soát kinh phí bồi thường, báo cáo UBND tỉnh Đồng Nai trước ngày 28/02/2027.",
+    "noiNhan": [
+      "Chủ tịch, các Phó Chủ tịch UBND tỉnh",
+      "Sở Nông nghiệp và Môi trường",
+      "Sở Tài chính"
+    ],
+    "donViLuu": "KTN",
+    "chucVuKy": [
+      "CHÁNH VĂN PHÒNG"
+    ],
+    "nguoiKy": "Bùi Văn Sơn"
+  },
+  {
+    "so": 10,
+    "nhan": "tb-10-quang-ninh-du-lich",
+    "doDai": "dai",
+    "loaiVanBan": "Thông báo",
+    "coQuan": "Sở Văn hóa, Thể thao và Du lịch tỉnh Quảng Ninh",
+    "soKyHieu": "118/TB-SVHTTDL",
+    "ngay": "25/01/2027",
+    "diaDanh": "Quảng Ninh",
+    "trichYeu": "Về việc tổ chức Tuần lễ Du lịch mùa xuân tỉnh Quảng Ninh năm 2027",
+    "kinhGui": [],
+    "canCu": [],
+    "noiDungChinh": "Sở Văn hóa, Thể thao và Du lịch tỉnh Quảng Ninh thông báo tổ chức Tuần lễ Du lịch mùa xuân từ ngày 15/02/2027 đến ngày 22/02/2027 với 06 hoạt động văn hóa, nghệ thuật chính, dự kiến đón khoảng 50.000 lượt khách. Đề nghị Công an tỉnh Quảng Ninh bố trí lực lượng bảo đảm an ninh trật tự và phân luồng giao thông tại các khu vực tổ chức sự kiện. Các cơ sở lưu trú niêm yết công khai giá dịch vụ, bảo đảm chất lượng phục vụ du khách. Sở Văn hóa, Thể thao và Du lịch sẽ tổng hợp tình hình tổ chức và báo cáo UBND tỉnh Quảng Ninh trước ngày 05/03/2027.",
+    "noiNhan": [
+      "UBND tỉnh Quảng Ninh",
+      "Công an tỉnh Quảng Ninh",
+      "Các cơ sở lưu trú trên địa bàn"
+    ],
+    "donViLuu": "QLDL",
+    "chucVuKy": [
+      "KT. GIÁM ĐỐC",
+      "PHÓ GIÁM ĐỐC"
+    ],
+    "nguoiKy": "Hoàng Anh Dũng"
+  },
+  {
+    "so": 11,
+    "nhan": "tb-11-tay-ninh-dia-diem",
+    "doDai": "ngan",
+    "loaiVanBan": "Thông báo",
+    "coQuan": "Sở Công Thương tỉnh Tây Ninh",
+    "soKyHieu": "09/TB-SCT",
+    "ngay": "19/01/2027",
+    "diaDanh": "Tây Ninh",
+    "trichYeu": "Về việc thay đổi địa điểm tiếp nhận hồ sơ thủ tục hành chính",
+    "kinhGui": [],
+    "canCu": [],
+    "noiDungChinh": "Từ ngày 01/02/2027, Sở Công Thương tỉnh Tây Ninh tiếp nhận toàn bộ hồ sơ thủ tục hành chính trực tiếp tại Trung tâm Phục vụ hành chính công tỉnh và trực tuyến trên Cổng dịch vụ công quốc gia.",
+    "noiNhan": [
+      "Các tổ chức, doanh nghiệp trên địa bàn"
+    ],
+    "donViLuu": "VP",
+    "chucVuKy": [
+      "GIÁM ĐỐC"
+    ],
+    "nguoiKy": ""
+  },
+  {
+    "so": 12,
+    "nhan": "tb-12-can-tho-truc-le",
+    "doDai": "trung_binh",
+    "loaiVanBan": "Thông báo",
+    "coQuan": "Ủy ban nhân dân thành phố Cần Thơ",
+    "soKyHieu": "33/TB-UBND",
+    "ngay": "14/01/2027",
+    "diaDanh": "Cần Thơ",
+    "trichYeu": "Về lịch nghỉ lễ và phân công trực cơ quan dịp Tết năm 2027",
+    "kinhGui": [],
+    "canCu": [],
+    "noiDungChinh": "Các cơ quan hành chính nhà nước trên địa bàn thành phố Cần Thơ thực hiện chế độ trực cơ quan 24/24 giờ từ ngày 28/01/2027 đến hết ngày 02/02/2027 để xử lý kịp thời công việc đột xuất. Thủ trưởng các sở, ban, ngành và Chủ tịch UBND các xã, phường gửi danh sách lãnh đạo, cán bộ trực về Văn phòng UBND thành phố Cần Thơ trước ngày 20/01/2027.",
+    "noiNhan": [
+      "Các sở, ban, ngành thành phố",
+      "UBND các xã, phường"
+    ],
+    "donViLuu": "HC",
+    "chucVuKy": [
+      "TL. CHỦ TỊCH",
+      "CHÁNH VĂN PHÒNG"
+    ],
+    "nguoiKy": "Huỳnh Tấn Phát"
+  },
+  {
+    "so": 13,
+    "nhan": "qd-13-phu-tho-to-kiem-tra",
+    "doDai": "ngan",
+    "loaiVanBan": "Quyết định (cá biệt)",
+    "coQuan": "Ủy ban nhân dân tỉnh Phú Thọ",
+    "soKyHieu": "115/QĐ-UBND",
+    "ngay": "11/01/2027",
+    "diaDanh": "Phú Thọ",
+    "trichYeu": "Về việc thành lập Tổ kiểm tra cải cách hành chính năm 2027",
+    "kinhGui": [],
+    "canCu": [
+      "Luật Tổ chức chính quyền địa phương ngày 16 tháng 6 năm 2025",
+      "Theo đề nghị của Giám đốc Sở Nội vụ tỉnh Phú Thọ"
+    ],
+    "noiDungChinh": "Thành lập Tổ kiểm tra cải cách hành chính tỉnh Phú Thọ năm 2027 gồm 05 thành viên, do Phó Giám đốc Sở Nội vụ làm Tổ trưởng. Tổ kiểm tra thực hiện nhiệm vụ kiểm tra công vụ tại các cơ quan chuyên môn và tự giải thể sau ngày 30/11/2027.",
+    "noiNhan": [],
+    "donViLuu": "NC",
+    "chucVuKy": [
+      "TM. ỦY BAN NHÂN DÂN",
+      "CHỦ TỊCH"
+    ],
+    "nguoiKy": "Đỗ Văn Hùng"
+  },
+  {
+    "so": 14,
+    "nhan": "qd-14-ha-tinh-ho-tro-nha",
+    "doDai": "trung_binh",
+    "loaiVanBan": "Quyết định (cá biệt)",
+    "coQuan": "Ủy ban nhân dân tỉnh Hà Tĩnh",
+    "soKyHieu": "248/QĐ-UBND",
+    "ngay": "03/02/2027",
+    "diaDanh": "Hà Tĩnh",
+    "trichYeu": "Về việc phê duyệt danh sách hỗ trợ sửa chữa nhà ở đợt 1 năm 2027",
+    "kinhGui": [],
+    "canCu": [
+      "Luật Tổ chức chính quyền địa phương ngày 16 tháng 6 năm 2025",
+      "Luật Ngân sách nhà nước ngày 25 tháng 6 năm 2015",
+      "Theo đề nghị của Giám đốc Sở Tài chính tỉnh Hà Tĩnh"
+    ],
+    "noiDungChinh": "Phê duyệt danh sách 12 hộ gia đình có hoàn cảnh khó khăn được hỗ trợ sửa chữa nhà ở đợt 1 năm 2027 với mức hỗ trợ 40 triệu đồng mỗi hộ. Tổng kinh phí thực hiện là 480 triệu đồng từ nguồn ngân sách tỉnh. Giao Sở Tài chính phối hợp UBND các xã, phường tổ chức giải ngân đúng đối tượng trước ngày 30/04/2027.",
+    "noiNhan": [
+      "Như Điều cuối",
+      "Sở Tài chính"
+    ],
+    "donViLuu": "TH",
+    "chucVuKy": [
+      "TM. ỦY BAN NHÂN DÂN",
+      "KT. CHỦ TỊCH",
+      "PHÓ CHỦ TỊCH"
+    ],
+    "nguoiKy": "Phan Đức Long"
+  },
+  {
+    "so": 15,
+    "nhan": "qd-15-gia-lai-khen-thuong",
+    "doDai": "trung_binh",
+    "loaiVanBan": "Quyết định (cá biệt)",
+    "coQuan": "Ủy ban nhân dân tỉnh Gia Lai",
+    "soKyHieu": "302/QĐ-UBND",
+    "ngay": "20/01/2027",
+    "diaDanh": "Gia Lai",
+    "trichYeu": "Về việc tặng Bằng khen cho các tập thể, cá nhân có thành tích phòng cháy chữa cháy rừng năm 2026",
+    "kinhGui": [],
+    "canCu": [
+      "Luật Tổ chức chính quyền địa phương ngày 16 tháng 6 năm 2025",
+      "Luật Thi đua, khen thưởng ngày 15 tháng 6 năm 2022",
+      "Theo đề nghị của Giám đốc Sở Nông nghiệp và Môi trường và Giám đốc Sở Nội vụ"
+    ],
+    "noiDungChinh": "Tặng Bằng khen của Chủ tịch UBND tỉnh Gia Lai cho 08 tập thể và 15 cá nhân có thành tích xuất sắc trong công tác phòng cháy, chữa cháy rừng năm 2026. Mức tiền thưởng kèm theo là 2 triệu đồng cho mỗi tập thể và 1 triệu đồng cho mỗi cá nhân, trích từ Quỹ Thi đua, khen thưởng tỉnh.",
+    "noiNhan": [],
+    "donViLuu": "TDKT",
+    "chucVuKy": [
+      "CHỦ TỊCH"
+    ],
+    "nguoiKy": "Nguyễn Thanh Tùng"
+  },
+  {
+    "so": 16,
+    "nhan": "qd-16-hue-so-hoa-luu-tru",
+    "doDai": "dai",
+    "loaiVanBan": "Quyết định (cá biệt)",
+    "coQuan": "Ủy ban nhân dân thành phố Huế",
+    "soKyHieu": "410/QĐ-UBND",
+    "ngay": "08/02/2027",
+    "diaDanh": "Huế",
+    "trichYeu": "Về việc phê duyệt Kế hoạch số hóa hồ sơ lưu trữ lịch sử năm 2027",
+    "kinhGui": [],
+    "canCu": [
+      "Luật Tổ chức chính quyền địa phương ngày 16 tháng 6 năm 2025",
+      "Luật Lưu trữ ngày 21 tháng 6 năm 2024",
+      "Theo đề nghị của Giám đốc Sở Nội vụ thành phố Huế"
+    ],
+    "noiDungChinh": "Phê duyệt Kế hoạch số hóa 12.000 hồ sơ lưu trữ lịch sử tại Trung tâm Lưu trữ lịch sử thành phố Huế, thời gian thực hiện từ ngày 01/03/2027 đến ngày 30/09/2027. Giao Sở Nội vụ chủ trì tổ chức thực hiện, kiểm tra chất lượng dữ liệu số hóa đúng tiêu chuẩn kỹ thuật. Giao Sở Khoa học và Công nghệ hỗ trợ hạ tầng lưu trữ và bảo đảm an toàn thông tin hệ thống. Giao Sở Tài chính thẩm định, bố trí kinh phí 1,2 tỷ đồng theo quy định và tổng hợp báo cáo UBND thành phố Huế trước ngày 15/10/2027.",
+    "noiNhan": [
+      "Như Điều cuối",
+      "Sở Nội vụ",
+      "Sở Khoa học và Công nghệ",
+      "Sở Tài chính"
+    ],
+    "donViLuu": "NC",
+    "chucVuKy": [
+      "TM. ỦY BAN NHÂN DÂN",
+      "CHỦ TỊCH"
+    ],
+    "nguoiKy": "Lê Hữu Phước"
+  },
+  {
+    "so": 17,
+    "nhan": "qd-17-ninh-binh-dieu-dong",
+    "doDai": "ngan",
+    "loaiVanBan": "Quyết định (cá biệt)",
+    "coQuan": "Sở Tài chính tỉnh Ninh Bình",
+    "soKyHieu": "27/QĐ-STC",
+    "ngay": "22/01/2027",
+    "diaDanh": "Ninh Bình",
+    "trichYeu": "Về việc điều động công chức trong cơ quan Sở Tài chính",
+    "kinhGui": [],
+    "canCu": [
+      "Luật Cán bộ, công chức",
+      "Theo đề nghị của Chánh Văn phòng Sở Tài chính tỉnh Ninh Bình"
+    ],
+    "noiDungChinh": "Điều động bà Lê Thị Lan, chuyên viên Phòng Quản lý ngân sách, đến nhận công tác tại Phòng Quản lý giá thuộc Sở Tài chính tỉnh Ninh Bình kể từ ngày 01/02/2027. Lương và các khoản phụ cấp của bà Lê Thị Lan được giữ nguyên theo quy định hiện hành.",
+    "noiNhan": [
+      "Như Điều cuối",
+      "Bà Lê Thị Lan"
+    ],
+    "donViLuu": "VP",
+    "chucVuKy": [
+      "GIÁM ĐỐC"
+    ],
+    "nguoiKy": ""
+  },
+  {
+    "so": 18,
+    "nhan": "qd-18-dak-lak-hoi-dong",
+    "doDai": "trung_binh",
+    "loaiVanBan": "Quyết định (cá biệt)",
+    "coQuan": "Ủy ban nhân dân tỉnh Đắk Lắk",
+    "soKyHieu": "519/QĐ-UBND",
+    "ngay": "17/02/2027",
+    "diaDanh": "Đắk Lắk",
+    "trichYeu": "Về việc thành lập Hội đồng thẩm định dự án nâng cấp đường giao thông nông thôn",
+    "kinhGui": [],
+    "canCu": [
+      "Luật Tổ chức chính quyền địa phương ngày 16 tháng 6 năm 2025",
+      "Luật Đầu tư công ngày 29 tháng 11 năm 2024",
+      "Theo đề nghị của Giám đốc Sở Xây dựng tỉnh Đắk Lắk"
+    ],
+    "noiDungChinh": "Thành lập Hội đồng thẩm định dự án nâng cấp 09 km đường giao thông nông thôn tại tỉnh Đắk Lắk gồm 07 thành viên do Giám đốc Sở Xây dựng làm Chủ tịch Hội đồng. Sở Xây dựng là cơ quan thường trực của Hội đồng, có trách nhiệm tổng hợp hồ sơ và hoàn thành báo cáo thẩm định trình UBND tỉnh Đắk Lắk trước ngày 25/03/2027.",
+    "noiNhan": [],
+    "donViLuu": "CN",
+    "chucVuKy": [
+      "TM. ỦY BAN NHÂN DÂN",
+      "KT. CHỦ TỊCH",
+      "PHÓ CHỦ TỊCH"
+    ],
+    "nguoiKy": "Trương Công Bình"
+  },
+  {
+    "so": 19,
+    "nhan": "cd-19-quang-ngai-gio-manh",
+    "doDai": "ngan",
+    "loaiVanBan": "Công điện",
+    "coQuan": "Ủy ban nhân dân tỉnh Quảng Ngãi",
+    "soKyHieu": "02/CĐ-UBND",
+    "ngay": "14/01/2027",
+    "diaDanh": "Quảng Ngãi",
+    "trichYeu": "Về việc chủ động ứng phó gió mạnh và sóng lớn trên biển",
+    "kinhGui": [
+      "Chủ tịch Ủy ban nhân dân các xã, phường ven biển",
+      "Giám đốc Sở Nông nghiệp và Môi trường"
+    ],
+    "canCu": [],
+    "noiDungChinh": "Từ ngày 15/01/2027 đến ngày 18/01/2027 dự báo có gió mạnh trên vùng biển tỉnh Quảng Ngãi. Yêu cầu các đơn vị tổ chức kiểm đếm, thông báo cho tàu thuyền đang hoạt động trên biển tìm nơi tránh trú an toàn và báo cáo tình hình về UBND tỉnh trước 17 giờ hằng ngày.",
+    "noiNhan": [],
+    "donViLuu": "NN",
+    "chucVuKy": [
+      "CHỦ TỊCH"
+    ],
+    "nguoiKy": "Võ Minh Đức"
+  },
+  {
+    "so": 20,
+    "nhan": "cd-20-lao-cai-ret-hai",
+    "doDai": "trung_binh",
+    "loaiVanBan": "Công điện",
+    "coQuan": "Ủy ban nhân dân tỉnh Lào Cai",
+    "soKyHieu": "01/CĐ-UBND",
+    "ngay": "09/01/2027",
+    "diaDanh": "Lào Cai",
+    "trichYeu": "Về việc tăng cường phòng, chống rét đậm, rét hại bảo vệ sức khỏe nhân dân và vật nuôi",
+    "kinhGui": [
+      "Chủ tịch Ủy ban nhân dân các xã, phường",
+      "Giám đốc Sở Nông nghiệp và Môi trường",
+      "Giám đốc Sở Giáo dục và Đào tạo"
+    ],
+    "canCu": [],
+    "noiDungChinh": "Từ ngày 10/01/2027 đến ngày 16/01/2027 trên địa bàn tỉnh Lào Cai có khả năng xảy ra rét đậm, rét hại. Giao Sở Giáo dục và Đào tạo hướng dẫn các trường học chủ động cho học sinh nghỉ học khi nhiệt độ xuống dưới 10 độ C. Sở Nông nghiệp và Môi trường phối hợp UBND các xã, phường hướng dẫn người dân che chắn chuồng trại, dự trữ thức ăn bảo vệ đàn gia súc. Các cơ quan báo cáo nhanh tình hình về UBND tỉnh Lào Cai trước 16 giờ hằng ngày.",
+    "noiNhan": [],
+    "donViLuu": "NN",
+    "chucVuKy": [
+      "CHỦ TỊCH"
+    ],
+    "nguoiKy": "Đào Xuân Thủy"
+  },
+  {
+    "so": 21,
+    "nhan": "cd-21-thanh-hoa-atgt-tet",
+    "doDai": "trung_binh",
+    "loaiVanBan": "Công điện",
+    "coQuan": "Ủy ban nhân dân tỉnh Thanh Hóa",
+    "soKyHieu": "04/CĐ-UBND",
+    "ngay": "23/01/2027",
+    "diaDanh": "Thanh Hóa",
+    "trichYeu": "Về việc bảo đảm trật tự an toàn giao thông và trực cấp cứu dịp Tết năm 2027",
+    "kinhGui": [
+      "Giám đốc Công an tỉnh",
+      "Giám đốc Sở Y tế",
+      "Chủ tịch Ủy ban nhân dân các xã, phường"
+    ],
+    "canCu": [],
+    "noiDungChinh": "Từ ngày 25/01/2027 đến ngày 05/02/2027, Công an tỉnh bố trí lực lượng tuần tra, kiểm soát trực 24/24 giờ tại 06 tuyến quốc lộ trọng điểm trên địa bàn tỉnh Thanh Hóa. Sở Y tế chỉ đạo các bệnh viện chuẩn bị đầy đủ thuốc men, nhân lực trực cấp cứu tai nạn giao thông. UBND các xã, phường tăng cường tuyên truyền và báo cáo tình hình hằng ngày về UBND tỉnh trước 18 giờ.",
+    "noiNhan": [],
+    "donViLuu": "NC",
+    "chucVuKy": [
+      "KT. CHỦ TỊCH",
+      "PHÓ CHỦ TỊCH"
+    ],
+    "nguoiKy": "Lê Đình Tuấn"
+  },
+  {
+    "so": 22,
+    "nhan": "cd-22-ca-mau-han-man",
+    "doDai": "dai",
+    "loaiVanBan": "Công điện",
+    "coQuan": "Ủy ban nhân dân tỉnh Cà Mau",
+    "soKyHieu": "06/CĐ-UBND",
+    "ngay": "04/02/2027",
+    "diaDanh": "Cà Mau",
+    "trichYeu": "Về việc chủ động phòng, chống hạn hán và xâm nhập mặn mùa khô năm 2027",
+    "kinhGui": [
+      "Giám đốc Sở Nông nghiệp và Môi trường",
+      "Giám đốc Sở Xây dựng",
+      "Chủ tịch Ủy ban nhân dân các xã, phường"
+    ],
+    "canCu": [],
+    "noiDungChinh": "Giao Sở Nông nghiệp và Môi trường khẩn trương kiểm tra, vận hành hợp lý 18 cống ngăn mặn trên địa bàn tỉnh Cà Mau và hoàn thành rà soát trước ngày 15/02/2027. Giao Sở Xây dựng phối hợp với các đơn vị cấp nước xây dựng phương án bảo đảm nước sinh hoạt cho 2.500 hộ dân tại khu vực ven biển có nguy cơ thiếu nước trong mùa khô năm 2027. Chủ tịch UBND các xã, phường tuyên truyền người dân tích trữ nước ngọt, không gieo sạ tại vùng không bảo đảm nguồn nước. Sở Nông nghiệp và Môi trường tổng hợp tình hình triển khai, báo cáo UBND tỉnh Cà Mau trước ngày 01/03/2027.",
+    "noiNhan": [
+      "Như trên",
+      "Chủ tịch, các Phó Chủ tịch UBND tỉnh"
+    ],
+    "donViLuu": "NN",
+    "chucVuKy": [
+      "CHỦ TỊCH"
+    ],
+    "nguoiKy": "Phạm Quốc Hưng"
+  },
+  {
+    "so": 23,
+    "nhan": "cd-23-son-la-sat-lo",
+    "doDai": "ngan",
+    "loaiVanBan": "Công điện",
+    "coQuan": "Ủy ban nhân dân tỉnh Sơn La",
+    "soKyHieu": "08/CĐ-UBND",
+    "ngay": "20/06/2027",
+    "diaDanh": "Sơn La",
+    "trichYeu": "Về việc khắc phục khẩn cấp sạt lở đất trên tuyến đường tỉnh",
+    "kinhGui": [
+      "Giám đốc Sở Xây dựng",
+      "Chủ tịch Ủy ban nhân dân các xã, phường"
+    ],
+    "canCu": [],
+    "noiDungChinh": "Yêu cầu Sở Xây dựng huy động phương tiện cơ giới khắc phục khẩn cấp 02 điểm sạt lở đất trên tuyến đường tỉnh, bảo đảm thông xe trong vòng 48 giờ kể từ ngày 20/06/2027. UBND các xã, phường đặt biển cảnh báo và không cho người dân qua lại khu vực nguy hiểm.",
+    "noiNhan": [],
+    "donViLuu": "CN",
+    "chucVuKy": [
+      "CHỦ TỊCH"
+    ],
+    "nguoiKy": ""
+  },
+  {
+    "so": 24,
+    "nhan": "cd-24-tphcm-pccc-cho",
+    "doDai": "trung_binh",
+    "loaiVanBan": "Công điện",
+    "coQuan": "Ủy ban nhân dân Thành phố Hồ Chí Minh",
+    "soKyHieu": "03/CĐ-UBND",
+    "ngay": "12/01/2027",
+    "diaDanh": "Thành phố Hồ Chí Minh",
+    "trichYeu": "Về việc kiểm tra an toàn phòng cháy, chữa cháy tại các chợ và trung tâm thương mại",
+    "kinhGui": [
+      "Giám đốc Công an Thành phố Hồ Chí Minh",
+      "Giám đốc Sở Công Thương",
+      "Chủ tịch Ủy ban nhân dân các xã, phường, đặc khu"
+    ],
+    "canCu": [],
+    "noiDungChinh": "Giao Công an Thành phố Hồ Chí Minh chủ trì, phối hợp Sở Công Thương và UBND các xã, phường, đặc khu kiểm tra toàn diện điều kiện an toàn phòng cháy, chữa cháy tại 35 chợ và trung tâm thương mại lớn trước ngày 20/01/2027. Kiên quyết xử lý nghiêm các cơ sở vi phạm quy định về lối thoát nạn và hệ thống điện. Công an Thành phố Hồ Chí Minh tổng hợp kết quả kiểm tra, báo cáo UBND Thành phố Hồ Chí Minh trước ngày 25/01/2027.",
+    "noiNhan": [],
+    "donViLuu": "NC",
+    "chucVuKy": [
+      "CHỦ TỊCH"
+    ],
+    "nguoiKy": "Nguyễn Hồng Sơn"
+  }
+]

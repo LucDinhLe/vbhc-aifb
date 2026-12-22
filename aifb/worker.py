@@ -29,10 +29,13 @@ import threading
 import time
 from pathlib import Path
 
-GIAO_THUC = 1
+GIAO_THUC = 2
 GIOI_HAN_DONG_BYTE = 1_048_576  # 1 MB
 HAN_KHOI_DONG_MAC_DINH = 60.0   # 60 giây cho mỗi bên GPU và CPU
 SO_LAN_THU_CONG = 3
+NOI_DUNG_CHINH_TOI_THIEU = 30
+NOI_DUNG_CHINH_TOI_DA = 3000
+LORA_SCALE_MAC_DINH = 0.0
 
 
 class ChanMangError(PermissionError):
@@ -713,6 +716,9 @@ class WorkerVBHC:
         ma_mod,
         xuat_docx_mod,
         *,
+        than_mod=None,
+        khung_mod=None,
+        lora_mac_dinh: float = LORA_SCALE_MAC_DINH,
         llama_exe_ghi_de: Path | None = None,
         han_khoi_dong: float = HAN_KHOI_DONG_MAC_DINH,
         han_khong_tien_trien: float | None = None,
@@ -726,6 +732,15 @@ class WorkerVBHC:
         self.khoi = khoi_mod
         self.ma = ma_mod
         self.xuat_docx = xuat_docx_mod
+        if than_mod is None:
+            import than as _than
+            than_mod = _than
+        if khung_mod is None:
+            import khung as _khung
+            khung_mod = _khung
+        self.than = than_mod
+        self.khung = khung_mod
+        self.lora_mac_dinh = float(lora_mac_dinh)
 
         MayLlama = may_llama_mod.tao_lop(loi_mod)
         han_stream = (
@@ -895,72 +910,155 @@ class WorkerVBHC:
         if not job_id:
             self._gui({"loai": "loi", "ma": "worker.thong_diep_khong_hop_le", "thamSo": {}})
             return
+        if "giaoThuc" in td and td.get("giaoThuc") != GIAO_THUC:
+            self._gui_viec(job_id, "loi", ma="worker.thong_diep_khong_hop_le", thamSo={})
+            return
         if not self._bat_dau_viec(job_id):
             return
         toan_van_cuoi = [""]
+        truong_khung: dict | None = None
         try:
-            loai_vb = str(td.get("loaiVanBan") or "")
-            co_quan = str(td.get("coQuan") or "")
-            so_ky_hieu = str(td.get("soKyHieu") or "")
-            ngay_goc = str(td.get("ngay") or "")
-            trich_yeu = str(td.get("trichYeu") or "")
-            y_chi_dao = str(td.get("yChiDao") or "")
+            loai_vb = str(td.get("loaiVanBan") or "").strip()
+            co_quan = str(td.get("coQuan") or "").strip()
+            so_ky_hieu = str(td.get("soKyHieu") or "").strip()
+            ngay_goc = str(td.get("ngay") or "").strip()
+            trich_yeu = str(td.get("trichYeu") or "").strip()
+            dia_danh = str(td.get("diaDanh") or "").strip()
+            noi_dung_chinh = re.sub(r"[ \t]+", " ", str(td.get("noiDungChinh") or "").replace("\r\n", "\n")).strip()
+            don_vi_luu = str(td.get("donViLuu") or "").strip()
+            nguoi_ky = str(td.get("nguoiKy") or "").strip()
 
-            if not ngay_goc.strip():
+            def _chuan_mang(val) -> list[str]:
+                if isinstance(val, list):
+                    return [str(x).strip() for x in val if str(x).strip()]
+                if isinstance(val, str):
+                    return [x.strip() for x in val.splitlines() if x.strip()]
+                return []
+
+            kinh_gui = _chuan_mang(td.get("kinhGui"))
+            can_cu = _chuan_mang(td.get("canCu"))
+            noi_nhan = _chuan_mang(td.get("noiNhan"))
+            chuc_vu_ky = _chuan_mang(td.get("chucVuKy"))
+
+            if not ngay_goc:
                 raise self.loi.TuChoi('Thiếu trường "Ngày ban hành".')
             ngay_iso = chuyen_ngay_sang_iso(ngay_goc, chi_ddmmyyyy=True)
             if not ngay_iso:
                 raise self.loi.TuChoi(f'Ngày "{ngay_goc}" phải ở dạng dd/mm/yyyy.')
 
-            # Kiểm đầu vào trước khi cần llama-server để từ chối loại ngoài phạm vi ngay
-            truong, _ = self.loi.kiem_dau_vao(loai_vb, co_quan, so_ky_hieu, ngay_iso, trich_yeu)
-            self.loi.chuan_y_chi_dao(y_chi_dao)
+            # Kiểm 5 trường cơ bản trước khi cần llama-server để từ chối loại ngoài phạm vi ngay
+            truong_5, canh_bao_tho = self.loi.kiem_dau_vao(loai_vb, co_quan, so_ky_hieu, ngay_iso, trich_yeu)
+
+            if not dia_danh:
+                raise self.loi.TuChoi('Thiếu trường "Địa danh".')
+            if loai_vb in ("Công văn", "Công điện") and not kinh_gui:
+                raise self.loi.TuChoi('Thiếu trường "Kính gửi".')
+            if loai_vb == "Quyết định (cá biệt)" and not can_cu:
+                raise self.loi.TuChoi('Thiếu trường "Căn cứ".')
+            if not noi_dung_chinh:
+                raise self.loi.TuChoi('Thiếu trường "Nội dung chính".')
+            if len(noi_dung_chinh) < NOI_DUNG_CHINH_TOI_THIEU:
+                raise self.loi.TuChoi(f"Nội dung chính ngắn dưới {NOI_DUNG_CHINH_TOI_THIEU} ký tự.")
+            if len(noi_dung_chinh) > NOI_DUNG_CHINH_TOI_DA:
+                raise self.loi.TuChoi(f"Nội dung chính dài quá {NOI_DUNG_CHINH_TOI_DA} ký tự.")
+            if not chuc_vu_ky:
+                raise self.loi.TuChoi('Thiếu trường "Chức vụ ký".')
+
             self._kiem_dung(job_id)
 
             if not self.quan_ly_llama.dang_chay():
                 self._gui_viec(job_id, "loi", ma="may.chua_khoi_dong", thamSo={})
                 return
 
+            truong_khung = {
+                "loaiVanBan": truong_5[0],
+                "coQuan": truong_5[1],
+                "soKyHieu": truong_5[2],
+                "ngay": ngay_goc,
+                "diaDanh": dia_danh,
+                "trichYeu": truong_5[4],
+                "kinhGui": kinh_gui,
+                "canCu": can_cu,
+                "noiDungChinh": noi_dung_chinh,
+                "noiNhan": noi_nhan,
+                "donViLuu": don_vi_luu,
+                "chucVuKy": chuc_vu_ky,
+                "nguoiKy": nguoi_ky,
+            }
+
+            lora_raw = td.get("lora")
+            if lora_raw is None:
+                lora_scale = self.lora_mac_dinh
+            elif isinstance(lora_raw, bool):
+                lora_scale = 1.0 if lora_raw else 0.0
+            else:
+                lora_scale = float(lora_raw)
+
             def tien_do(s: str) -> None:
                 toan_van_cuoi[0] = s
                 if not self._da_bi_dung(job_id):
                     self._gui_viec(job_id, "chu", toanVan=s)
 
-            kq = self.may.soan_nhap(
-                truong[0],
-                truong[1],
-                truong[2],
-                truong[3],
-                truong[4],
+            def goi_sinh(prompt: str, schema: dict, scale: float | None, tien_do=None):
+                self._kiem_dung(job_id, toan_van_cuoi[0])
+                return self.may.sinh_json(
+                    self.than.HE_SOAN_THAN,
+                    prompt,
+                    schema,
+                    max_tokens=1600,
+                    lora_scale=scale,
+                    tien_do=tien_do,
+                )
+
+            kq_khung = self.than.soan_theo_khung(
+                truong_khung,
+                goi_sinh,
+                lora_scale=lora_scale,
                 tien_do=tien_do,
-                y_chi_dao=y_chi_dao,
-                ket_thuc=True,
             )
-            ban_nhap_sinh = str(kq.get("ban_nhap") or toan_van_cuoi[0])
+            ban_nhap_sinh = str(kq_khung.get("vanBan") or toan_van_cuoi[0])
             # Kiểm cờ dừng ở ranh giới trước pha hậu kiểm (N05)
             self._kiem_dung(job_id, ban_nhap_sinh)
-            kq_kiem = self.kiem_lai.chuyen_ket_qua_soan(
+
+            # Chạy bộ kiểm cũ (viện dẫn, bộ máy, thời điểm, thể thức) trên toàn văn
+            kq_kiem = self.kiem_lai.kiem_lai(
                 self.loi,
                 self.may,
-                kq,
-                truong[3],
-                truong[2],
+                ban_nhap_sinh,
                 goc=self.vbhc_goc,
+                kiem_dung=lambda: self._kiem_dung(job_id, ban_nhap_sinh),
             )
-            canh_bao = [self.ma.ma_canh_bao(c, td) for c in (kq.get("canh_bao") or [])]
+            ds_kiem = list(kq_kiem["kiem"]) + list(kq_khung.get("kiemThan") or [])
+
+            # Bỏ canh_bao.ty_le_sach_2026 khỏi luồng soạn (mục 5 thiết kế)
+            canh_bao = [
+                cb_item
+                for cb_item in (self.ma.ma_canh_bao(c, td) for c in canh_bao_tho)
+                if cb_item.get("ma") != "canh_bao.ty_le_sach_2026"
+            ]
+            if kq_khung.get("cachViet") == "nguyen_van":
+                canh_bao.append({"ma": "canh_bao.dung_nguyen_van", "thamSo": {}})
+
             # Kiểm cờ dừng lần cuối ngay trước khi gửi kết quả (N05)
             self._kiem_dung(job_id, ban_nhap_sinh)
             self._gui_viec(
                 job_id,
                 "ket_qua_soan",
-                vanBan=kq["ban_nhap"],
-                kiem=kq_kiem["kiem"],
+                vanBan=ban_nhap_sinh,
+                cachViet=kq_khung["cachViet"],
+                kiem=ds_kiem,
                 mocDuLieu=kq_kiem["mocDuLieu"],
                 canhBao=canh_bao,
             )
         except self.may_llama.DaDung as e:
             if not self._co_thoat.is_set():
-                van = toan_van_cuoi[0] if len(toan_van_cuoi[0]) >= len(e.toan_van) else e.toan_van
+                van = toan_van_cuoi[0]
+                if not van and e.toan_van:
+                    if truong_khung is not None and e.toan_van.lstrip().startswith("{"):
+                        than_do = self.than.doc_json_do(e.toan_van, truong_khung["loaiVanBan"])
+                        van = self.khung.dung_van_ban(truong_khung, than_do, dang_sinh=True)
+                    else:
+                        van = e.toan_van
                 self._gui_viec(job_id, "da_dung", toanVan=van)
         except self.loi.TuChoi as e:
             ma_tc, tham_so = self.ma.ma_tu_choi(str(e), td)
@@ -1216,6 +1314,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--llama-exe", default="", help="Đường dẫn llama-server (ghi đè cho bài thử)")
     ap.add_argument("--han-khoi-dong", type=float, default=HAN_KHOI_DONG_MAC_DINH, help="Hạn chờ sẵn sàng mỗi bên (giây)")
     ap.add_argument("--han-khong-tien-trien", type=float, default=None, help="Hạn không tiến triển của luồng stream (giây)")
+    ap.add_argument("--lora-scale", type=float, default=LORA_SCALE_MAC_DINH, help="Hệ số LoRA mặc định (0 hoặc 1)")
     args = ap.parse_args(argv)
 
     # Giải đường dẫn tuyệt đối trước khi nạp loi (loi tự os.chdir về gốc vbhc)
@@ -1231,9 +1330,11 @@ def main(argv: list[str] | None = None) -> int:
     import loi
     loi.SOT_BAN = "v1.1"
     import khoi
+    import khung
     import kiem_lai
     import ma
     import may_llama
+    import than
     import xuat_docx
 
     worker = WorkerVBHC(
@@ -1246,6 +1347,9 @@ def main(argv: list[str] | None = None) -> int:
         khoi,
         ma,
         xuat_docx,
+        than_mod=than,
+        khung_mod=khung,
+        lora_mac_dinh=args.lora_scale,
         llama_exe_ghi_de=llama_exe,
         han_khoi_dong=args.han_khoi_dong,
         han_khong_tien_trien=args.han_khong_tien_trien,
