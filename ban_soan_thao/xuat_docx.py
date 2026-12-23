@@ -220,10 +220,10 @@ def tao_khoi(khoi, loai=''):
                 wm = max(_rong(m, 14) for m in muc); le = max((W - wm) // 2, 0)
                 X += [_p2([_r(m, 14)], 'left', sau=0 if i < len(muc) - 1 else 6, trai=le, treo=_rong('- ', 14)) for i, m in enumerate(muc)]
         elif v == 'cuoi':
-            nn = b.get('nn') or []; ky = [S(x) for x in b.get('ky') or []]; ten = S(b.get('ho_ten')) or '[Họ và tên]'
+            nn = b.get('nn') or []; ky = [S(x) for x in b.get('ky') or []]; ten = S(b.get('ho_ten')).strip()
             trai = ''.join(_p2([_r(S(x.get('chu')), 12, dam=True, nghieng=True)], 'left', sau=0, dong=240) if x.get('vai') == 'nn_tieu' else _p2([_r(S(x.get('chu')), 11)], 'left', sau=0, dong=240) if x.get('vai') == 'nn_o12'
                            else _p2([_r(S(x.get('chu')), 11)], 'left', sau=0, trai=_rong('- ', 11), treo=_rong('- ', 11), dong=240) for x in nn)
-            phai = ''.join(_p2([_r(x, 14, dam=True)], 'center', sau=0, dong=240) for x in ky) + _p2([_r(ten, 14, dam=True)], 'center', sau=0, truoc=62, dong=240)
+            phai = ''.join(_p2([_r(x, 14, dam=True)], 'center', sau=0, dong=240) for x in ky) + (_p2([_r(ten, 14, dam=True)], 'center', sau=0, truoc=62, dong=240) if ten else _p2([], 'center', sau=0, truoc=62, dong=240))
             if X: X[-1] = X[-1].replace('<w:pPr>', '<w:pPr><w:keepNext/>', 1)   # đoạn thân cuối đi cùng khối ký
             X.append(_p2([], sau=0, giu=True)); X.append(_bang2([[trai, phai]], [int(W * .45), W - int(W * .45)], can_split=False))
         elif v == 'pl_dau': X.append('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')

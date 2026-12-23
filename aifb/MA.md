@@ -14,6 +14,7 @@ Tài liệu khai báo đầy đủ mã trả về từ worker Python (`vbhc/aifb
 | `tu_choi.y_chi_dao_qua_dai` | `toiDa` | Ô ý chỉ đạo vượt quá {toiDa} ký tự; hãy rút gọn, giữ số liệu, ngày tháng, cơ quan và việc giao. | Directive notes exceed {toiDa} characters; shorten them while keeping figures, dates, agencies, and tasks. |
 | `tu_choi.noi_dung_chinh_qua_ngan` | `toiThieu` | Ô nội dung chính cần ít nhất {toiThieu} ký tự để soạn phần thân văn bản. | Main content must be at least {toiThieu} characters long to draft the document body. |
 | `tu_choi.noi_dung_chinh_qua_dai` | `toiDa` | Ô nội dung chính vượt quá {toiDa} ký tự; hãy rút gọn, giữ số liệu, ngày tháng, cơ quan và việc giao. | Main content exceeds {toiDa} characters; shorten it while keeping figures, dates, agencies, and tasks. |
+| `tu_choi.dieu_thi_hanh_qua_dai` | `toiDa` | Ô điều thi hành vượt quá {toiDa} ký tự; hãy rút gọn phần hiệu lực và trách nhiệm thi hành. | Execution clause exceeds {toiDa} characters; shorten the effectiveness and implementation terms. |
 | `tu_choi.van_ban_rong` | *(trống)* | Văn bản đang trống. | Document text is empty. |
 | `tu_choi.van_ban_qua_dai` | `toiDa` | Văn bản vượt quá giới hạn {toiDa} ký tự. | Document text exceeds the {toiDa}-character limit. |
 | `tu_choi.khong_hop_le` | *(trống)* | Đầu vào không hợp lệ hoặc nằm ngoài phạm vi hỗ trợ. | Input is invalid or outside the supported scope. |

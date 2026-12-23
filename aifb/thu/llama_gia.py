@@ -39,12 +39,10 @@ VAN_BAN_MAU = (
 
 THAN_JSON_MAU = json.dumps(
     {
-        "mo_dau": "Thực hiện chỉ đạo của Ủy ban nhân dân tỉnh Hưng Yên, đề nghị các cơ quan triển khai:",
         "muc": [
             "Tổ chức rà soát, triển khai nhiệm vụ chuyển đổi số đúng tiến độ trước ngày 30/09/2025.",
             "Báo cáo kết quả thực hiện về Ủy ban nhân dân tỉnh Hưng Yên.",
         ],
-        "ket": "Đề nghị các sở, ban, ngành tỉnh nghiêm túc thực hiện.",
     },
     ensure_ascii=False,
 )

@@ -86,13 +86,12 @@ def main() -> int:
         "nguoiKy": "",
     }
     than_cv = {
-        "mo_dau": "Thực hiện nhiệm vụ ứng dụng trí tuệ nhân tạo, Ủy ban nhân dân tỉnh Lâm Đồng đề nghị các cơ quan triển khai các nội dung sau:",
         "muc": [
             "Giao Sở Khoa học và Công nghệ chủ trì, tổ chức 03 lớp tập huấn cho 150 cán bộ, công chức trước ngày 31/3/2027.",
             "Các sở, ban, ngành và UBND các xã, phường cử người phụ trách, gửi danh sách về Sở Khoa học và Công nghệ trước ngày 15/01/2027.",
             "Không đưa văn bản mật và dữ liệu cá nhân vào công cụ AI trực tuyến.",
+            "Báo cáo kết quả về UBND tỉnh trước ngày 30/6/2027.",
         ],
-        "ket": "Đề nghị các cơ quan báo cáo kết quả về UBND tỉnh trước ngày 30/6/2027.",
     }
     vb_cv = khung.dung_van_ban(de_cv, than_cv)
     cay_cv = khoi.dung(vb_cv, "Công văn")
@@ -118,9 +117,7 @@ def main() -> int:
         "nguoiKy": "Nguyễn Ánh Tuyết",
     }
     than_tb = {
-        "mo_dau": "Sở Tài chính tỉnh Nghệ An thông báo lịch tiếp công dân định kỳ như sau:",
         "muc": ["Tiếp công dân vào ngày 15/02/2026 và ngày 25/02/2026 tại trụ sở cơ quan."],
-        "ket": "Sở Tài chính tỉnh Nghệ An thông báo để các đơn vị biết và phối hợp.",
     }
     vb_tb = khung.dung_van_ban(de_tb, than_tb)
     cay_tb = khoi.dung(vb_tb, "Thông báo")
@@ -142,6 +139,7 @@ def main() -> int:
             "Theo đề nghị của Giám đốc Sở Khoa học và Công nghệ",
         ],
         "noiDungChinh": "Thành lập Tổ công tác gồm 07 thành viên do Phó Chủ tịch UBND tỉnh làm Tổ trưởng, hoàn thành kế hoạch trước ngày 30/6/2026.",
+        "dieuThiHanh": khung.DIEU_THI_HANH_MAC_DINH,
         "noiNhan": [],
         "donViLuu": "",
         "chucVuKy": ["TM. ỦY BAN NHÂN DÂN", "CHỦ TỊCH"],
@@ -151,7 +149,6 @@ def main() -> int:
         "dieu": [
             "Thành lập Tổ công tác chuyển đổi số gồm 07 thành viên do Phó Chủ tịch UBND tỉnh làm Tổ trưởng.",
             "Tổ công tác có trách nhiệm hoàn thành kế hoạch trước ngày 30/6/2026.",
-            "Quyết định này có hiệu lực kể từ ngày ký. Thủ trưởng các cơ quan, đơn vị liên quan chịu trách nhiệm thi hành Quyết định này.",
         ],
     }
     vb_qd = khung.dung_van_ban(de_qd, than_qd)
@@ -159,13 +156,13 @@ def main() -> int:
     ok_qd, info_qd = _kiem_docx(vb_qd, "Quyết định (cá biệt)")
     tt_qd = loi.ra_the_thuc(vb_qd, "102/QĐ-UBND", "Quyết định (cá biệt)")
     kiem(f"khung Quyết định hợp lệ DOCX + khoi ({info_qd})", ok_qd and any(b["vai"] == "ten_loai" and b["chu"] == "QUYẾT ĐỊNH" for b in cay_qd["khoi"]))
-    kiem("khung Quyết định có can_cu, menh_lenh QUYẾT ĐỊNH:, 3 Điều, Như Điều cuối;, Lưu: VT.",
+    kiem("khung Quyết định có can_cu, menh_lenh QUYẾT ĐỊNH:, 3 Điều, Như Điều 3;, Lưu: VT.",
          sum(1 for b in cay_qd["khoi"] if b["vai"] == "can_cu") == 2
          and any(b["vai"] == "menh_lenh" for b in cay_qd["khoi"])
          and sum(1 for b in cay_qd["khoi"] if b["vai"] == "dieu") == 3
          and "Căn cứ Luật Tổ chức" in vb_qd
          and "Theo đề nghị của Giám đốc" in vb_qd
-         and "- Như Điều cuối;" in vb_qd
+         and "- Như Điều 3;" in vb_qd
          and "- Lưu: VT." in vb_qd)
     kiem(f"khung Quyết định 0 lỗi ra_the_thuc ({tt_qd['loi']})", not tt_qd["loi"] and "./." in vb_qd)
 
@@ -187,12 +184,11 @@ def main() -> int:
         "nguoiKy": "Lê Quốc Bảo",
     }
     than_cd = {
-        "mo_dau": "Trước diễn biến mưa lớn diện rộng, Chủ tịch Ủy ban nhân dân tỉnh Khánh Hòa điện:",
         "muc": [
             "Tổ chức trực ban 24/24 giờ từ ngày 18/10/2026 đến ngày 22/10/2026.",
             "Khẩn trương di dời 120 hộ dân tại vùng nguy cơ sạt lở đến nơi an toàn.",
+            "Báo cáo tình hình về UBND tỉnh trước 16 giờ hằng ngày.",
         ],
-        "ket": "Báo cáo tình hình về UBND tỉnh trước 16 giờ hằng ngày.",
     }
     vb_cd = khung.dung_van_ban(de_cd, than_cd)
     cay_cd = khoi.dung(vb_cd, "Công điện")
@@ -206,28 +202,27 @@ def main() -> int:
     # ------------------------------------------------------------------
     s_cv = than.json_schema_cho_loai("Công văn")
     s_qd = than.json_schema_cho_loai("Quyết định (cá biệt)")
-    kiem("json_schema Công văn có mo_dau, muc (1..8), ket", set(s_cv["required"]) == {"mo_dau", "muc", "ket"} and s_cv["properties"]["muc"]["minItems"] == 1 and s_cv["properties"]["muc"]["maxItems"] == 8)
-    kiem("json_schema Quyết định có dieu (2..6)", set(s_qd["required"]) == {"dieu"} and s_qd["properties"]["dieu"]["minItems"] == 2 and s_qd["properties"]["dieu"]["maxItems"] == 6)
+    kiem("json_schema Công văn chỉ có muc (1..8)", set(s_cv["required"]) == {"muc"} and s_cv["properties"]["muc"]["minItems"] == 1 and s_cv["properties"]["muc"]["maxItems"] == 8)
+    kiem("json_schema Quyết định có dieu (1..6)", set(s_qd["required"]) == {"dieu"} and s_qd["properties"]["dieu"]["minItems"] == 1 and s_qd["properties"]["dieu"]["maxItems"] == 6)
 
-    do_1 = than.doc_json_do('{"mo_dau": "Thực hiện chỉ đạo", "muc": ["Giao Sở KH&CN', "Công văn")
-    kiem(f"doc_json_do đọc JSON dở đang stream an toàn ({do_1})", do_1.get("mo_dau") == "Thực hiện chỉ đạo" and do_1.get("muc") == ["Giao Sở KH&CN"])
+    do_1 = than.doc_json_do('{"muc": ["Giao Sở KH&CN', "Công văn")
+    kiem(f"doc_json_do đọc JSON dở đang stream an toàn ({do_1})", do_1.get("muc") == ["Giao Sở KH&CN"])
     do_2 = than.doc_json_do('{"dieu": ["Thành lập tổ công tác.", "Quyết định có hiệu', "Quyết định (cá biệt)")
     kiem(f"doc_json_do Quyết định đọc được 2 điều dở ({do_2})", len(do_2.get("dieu") or []) == 2 and do_2["dieu"][0] == "Thành lập tổ công tác.")
-    do_3 = than.doc_json_do('{"mo_dau": "Có \\"ngoặc\\" và \\n xuống dòng', "Công văn")
-    kiem(f"doc_json_do xử lý escape trong chuỗi dở ({do_3})", 'Có "ngoặc"' in (do_3.get("mo_dau") or ""))
+    do_3 = than.doc_json_do('{"muc": ["Có \\"ngoặc\\" và \\n xuống dòng', "Công văn")
+    kiem(f"doc_json_do xử lý escape trong chuỗi dở ({do_3})", 'Có "ngoặc"' in ((do_3.get("muc") or [""])[0]))
 
     # ------------------------------------------------------------------
     # 3. Kiểm kiểm thân: chuẩn hoá số/ngày + văn bản lỗi mục 1 thiết kế
     # ------------------------------------------------------------------
     # 3a. Chuẩn hoá 05/3 == 5 tháng 3, 03 == 3 -> KHÔNG báo lỗi oan
     than_chuan_hoa = {
-        "mo_dau": "Triển khai tập huấn ứng dụng trí tuệ nhân tạo:",
         "muc": [
             "Giao Sở Khoa học và Công nghệ chủ trì, tổ chức 3 lớp tập huấn cho 150 cán bộ, công chức trước ngày 31 tháng 3 năm 2027.",
             "Các sở, ban, ngành và UBND các xã, phường cử người phụ trách, gửi danh sách về Sở Khoa học và Công nghệ trước ngày 15 tháng 1 năm 2027.",
             "Không đưa văn bản mật và dữ liệu cá nhân vào công cụ AI trực tuyến.",
+            "Báo cáo kết quả về UBND tỉnh trước ngày 30 tháng 6 năm 2027.",
         ],
-        "ket": "Báo cáo kết quả về UBND tỉnh trước ngày 30 tháng 6 năm 2027.",
     }
     kq_chuan = than.kiem_than(de_cv, than_chuan_hoa)
     ma_chuan = [x["ma"] for x in kq_chuan]
@@ -240,14 +235,14 @@ def main() -> int:
         "nguoiKy": "Trần Văn Bình",
     }
     than_loi_muc1_l1 = {
-        "mo_dau": "CÔNG VĂN CHỈ ĐẠO TRIỂN KHAI\nKẾ HOẠCH HÀNH ĐỘNG",
         "muc": [
+            "CÔNG VĂN CHỈ ĐẠO TRIỂN KHAI\nKẾ HOẠCH HÀNH ĐỘNG",
             "Giao ông Nguyễn Hữu Thanh chủ trì xây dựng báo cáo gửi trước ngày 10/01/2027.",
             "Thực hiện nghiêm Công điện số …/CT-TTg của Thủ tướng Chính phủ.",
             "Các cơ quan, đơn vị đẩy mạnh ứng dụng trí tuệ nhân tạo trong giải quyết công việc hành chính hằng ngày.",
             "Các cơ quan, đơn vị đẩy mạnh ứng dụng trí tuệ nhân tạo trong giải quyết công việc hành chính hằng ngày tại đơn vị.",
+            "Đề nghị [Họ và tên] nghiêm túc thực hiện.",
         ],
-        "ket": "Đề nghị [Họ và tên] nghiêm túc thực hiện.",
     }
     kq_l1 = than.kiem_than(de_muc1_luot1, than_loi_muc1_l1)
     ma_l1 = {x["ma"] for x in kq_l1}
@@ -258,12 +253,11 @@ def main() -> int:
 
     # 3c. Văn bản lỗi mục 1 thiết kế (lượt 2): mất toàn bộ số và hạn (03, 150, 31/3/2027, 15/01/2027, 30/6/2027), bịa Ban Thường vụ Tỉnh ủy và Bộ Tư pháp
     than_loi_muc1_l2 = {
-        "mo_dau": "Thực hiện chỉ đạo của Ban Thường vụ Tỉnh ủy và hướng dẫn của Bộ Tư pháp theo Văn bản số 99/BTP-PL:",
         "muc": [
+            "Thực hiện chỉ đạo của Ban Thường vụ Tỉnh ủy và hướng dẫn của Bộ Tư pháp theo Văn bản số 99/BTP-PL.",
             "Giao Sở Khoa học và Công nghệ chủ trì tổ chức tập huấn cho cán bộ, công chức.",
             "Các đơn vị phối hợp thực hiện tốt nhiệm vụ được giao.",
         ],
-        "ket": "Đề nghị các cơ quan tổ chức thực hiện.",
     }
     kq_l2 = than.kiem_than(de_cv, than_loi_muc1_l2)
     ma_l2 = {x["ma"] for x in kq_l2}
@@ -274,13 +268,12 @@ def main() -> int:
 
     # 3d. Ký tự lạ (chữ Hán) bị bắt bởi dong_la
     than_ky_tu_la = {
-        "mo_dau": "Ủy ban nhân dân tỉnh yêu cầu triển khai:",
         "muc": [
             "Giao Sở Khoa học và Công nghệ chủ trì, tổ chức 03 lớp tập huấn cho 150 cán bộ, công chức trước ngày 31/3/2027 通知.",
             "Các sở, ban, ngành và UBND các xã, phường cử người phụ trách, gửi danh sách về Sở Khoa học và Công nghệ trước ngày 15/01/2027.",
             "Không đưa văn bản mật và dữ liệu cá nhân vào công cụ AI trực tuyến.",
+            "Báo cáo kết quả về UBND tỉnh trước ngày 30/6/2027.",
         ],
-        "ket": "Báo cáo kết quả về UBND tỉnh trước ngày 30/6/2027.",
     }
     ma_la = {x["ma"] for x in than.kiem_than(de_cv, than_ky_tu_la)}
     kiem(f"bắt ký tự lạ (chữ Hán) bằng kiem.than.dong_la ({sorted(ma_la)})", "kiem.than.dong_la" in ma_la)
@@ -322,19 +315,18 @@ def main() -> int:
 
     # 4c. Lần 2 chỉ còn trung_y -> bỏ mục sau, vẫn giữ mo_hinh
     than_chi_trung = {
-        "mo_dau": "Ủy ban nhân dân tỉnh Lâm Đồng triển khai tập huấn AI:",
         "muc": [
             "Giao Sở Khoa học và Công nghệ chủ trì, tổ chức 03 lớp tập huấn cho 150 cán bộ, công chức trước ngày 31/3/2027.",
             "Các sở, ban, ngành và UBND các xã, phường cử người phụ trách, gửi danh sách về Sở Khoa học và Công nghệ trước ngày 15/01/2027.",
             "Không đưa văn bản mật và dữ liệu cá nhân vào công cụ AI trực tuyến.",
             "Không đưa văn bản mật và dữ liệu cá nhân vào công cụ AI trực tuyến hiện nay.",
+            "Báo cáo kết quả về UBND tỉnh trước ngày 30/6/2027.",
         ],
-        "ket": "Báo cáo kết quả về UBND tỉnh trước ngày 30/6/2027.",
     }
     kq_trung = than.soan_theo_khung(de_cv, lambda p, s, l, tien_do=None: (json.dumps(than_chi_trung, ensure_ascii=False), {"giay_chu_dau": 0.1, "giay_xong": 0.2}), lora_scale=0.0)
     kiem(
         f"chỉ còn trung_y sau sinh lại -> bỏ mục sau, giữ mo_hinh ({kq_trung['cachViet']}, n_muc={len(kq_trung['than']['muc'])})",
-        kq_trung["cachViet"] == "mo_hinh" and len(kq_trung["than"]["muc"]) == 3 and "hiện nay" not in kq_trung["vanBan"],
+        kq_trung["cachViet"] == "mo_hinh" and len(kq_trung["than"]["muc"]) == 4 and "hiện nay" not in kq_trung["vanBan"],
     )
 
     print("TONG KET thu_khung_than:", "DAT" if loi_dem == 0 else f"HONG ({loi_dem})")

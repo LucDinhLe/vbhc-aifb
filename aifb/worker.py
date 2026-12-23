@@ -35,6 +35,7 @@ HAN_KHOI_DONG_MAC_DINH = 60.0   # 60 giây cho mỗi bên GPU và CPU
 SO_LAN_THU_CONG = 3
 NOI_DUNG_CHINH_TOI_THIEU = 30
 NOI_DUNG_CHINH_TOI_DA = 3000
+DIEU_THI_HANH_TOI_DA = 1000
 LORA_SCALE_MAC_DINH = 0.0
 
 
@@ -925,6 +926,7 @@ class WorkerVBHC:
             trich_yeu = str(td.get("trichYeu") or "").strip()
             dia_danh = str(td.get("diaDanh") or "").strip()
             noi_dung_chinh = re.sub(r"[ \t]+", " ", str(td.get("noiDungChinh") or "").replace("\r\n", "\n")).strip()
+            dieu_thi_hanh = re.sub(r"[ \t]+", " ", str(td.get("dieuThiHanh") or "").replace("\r\n", "\n")).strip()
             don_vi_luu = str(td.get("donViLuu") or "").strip()
             nguoi_ky = str(td.get("nguoiKy") or "").strip()
 
@@ -955,6 +957,10 @@ class WorkerVBHC:
                 raise self.loi.TuChoi('Thiếu trường "Kính gửi".')
             if loai_vb == "Quyết định (cá biệt)" and not can_cu:
                 raise self.loi.TuChoi('Thiếu trường "Căn cứ".')
+            if loai_vb == "Quyết định (cá biệt)" and not dieu_thi_hanh:
+                raise self.loi.TuChoi('Thiếu trường "Điều thi hành".')
+            if loai_vb == "Quyết định (cá biệt)" and len(dieu_thi_hanh) > DIEU_THI_HANH_TOI_DA:
+                raise self.loi.TuChoi(f"Điều thi hành dài quá {DIEU_THI_HANH_TOI_DA} ký tự.")
             if not noi_dung_chinh:
                 raise self.loi.TuChoi('Thiếu trường "Nội dung chính".')
             if len(noi_dung_chinh) < NOI_DUNG_CHINH_TOI_THIEU:
@@ -980,19 +986,15 @@ class WorkerVBHC:
                 "kinhGui": kinh_gui,
                 "canCu": can_cu,
                 "noiDungChinh": noi_dung_chinh,
+                "dieuThiHanh": dieu_thi_hanh,
                 "noiNhan": noi_nhan,
                 "donViLuu": don_vi_luu,
                 "chucVuKy": chuc_vu_ky,
                 "nguoiKy": nguoi_ky,
             }
 
-            lora_raw = td.get("lora")
-            if lora_raw is None:
-                lora_scale = self.lora_mac_dinh
-            elif isinstance(lora_raw, bool):
-                lora_scale = 1.0 if lora_raw else 0.0
-            else:
-                lora_scale = float(lora_raw)
+            # Mục 8 điểm 1: luôn tắt bộ tinh chỉnh (scale 0) khi soạn; lệnh trích giữ như cũ.
+            lora_scale = 0.0
 
             def tien_do(s: str) -> None:
                 toan_van_cuoi[0] = s

@@ -43,6 +43,10 @@ BANG_MA: dict[str, dict[str, str]] = {
         "vi": "Ô nội dung chính vượt quá {toiDa} ký tự; hãy rút gọn, giữ số liệu, ngày tháng, cơ quan và việc giao.",
         "en": "Main content exceeds {toiDa} characters; shorten it while keeping figures, dates, agencies, and tasks.",
     },
+    "tu_choi.dieu_thi_hanh_qua_dai": {
+        "vi": "Ô điều thi hành vượt quá {toiDa} ký tự; hãy rút gọn phần hiệu lực và trách nhiệm thi hành.",
+        "en": "Execution clause exceeds {toiDa} characters; shorten the effectiveness and implementation terms.",
+    },
     "tu_choi.van_ban_rong": {
         "vi": "Văn bản đang trống.",
         "en": "Document text is empty.",
@@ -453,6 +457,7 @@ _MAP_TEN_TRUONG = {
     "Kính gửi": "kinhGui",
     "Căn cứ": "canCu",
     "Nội dung chính": "noiDungChinh",
+    "Điều thi hành": "dieuThiHanh",
     "Chức vụ ký": "chucVuKy",
 }
 
@@ -493,6 +498,10 @@ def ma_tu_choi(thong_bao: str, dau_vao: dict | None = None) -> tuple[str, dict]:
     m = re.match(r"^Nội dung chính dài quá\s+(\d+)\s+ký tự", s)
     if m:
         return "tu_choi.noi_dung_chinh_qua_dai", {"toiDa": int(m.group(1))}
+
+    m = re.match(r"^Điều thi hành dài quá\s+(\d+)\s+ký tự", s)
+    if m:
+        return "tu_choi.dieu_thi_hanh_qua_dai", {"toiDa": int(m.group(1))}
 
     if s in ("Văn bản rỗng.", "Chưa dán văn bản cũ."):
         return "tu_choi.van_ban_rong", {}

@@ -1,7 +1,11 @@
 """Bộ dựng khung thể thức văn bản hành chính theo Nghị định 30/2020/NĐ-CP (Phụ lục I, III).
 
 Mã dựng toàn bộ thể thức cho bốn loại văn bản (Công văn, Thông báo, Quyết định (cá biệt), Công điện)
-từ các trường người dùng nhập theo mục 3 của THIET-KE-SOAN-KHUNG.md.
+từ các trường người dùng nhập theo mục 3 và mục 8 của THIET-KE-SOAN-KHUNG.md:
+- Mã tự viết câu mở đầu (Công văn, Thông báo, Công điện) cho cả đường mo_hinh và nguyen_van.
+- Quyết định ghép trường dieuThiHanh làm Điều cuối; "Như Điều cuối" luôn đổi thành số thật.
+- Chuẩn hoá trích yếu (bỏ V/v, Về việc, Về; hạ chữ hoa đầu khi từ thứ hai viết thường; giữ tên riêng).
+- Không bao giờ in "[Họ và tên]"; kết thúc nội dung bằng đúng một "./.".
 Văn bản dựng ra tương thích hoàn toàn với aifb/khoi.py và ban_soan_thao/xuat_docx.py::tao_khoi(),
 không lệch ký tự và đạt toàn bộ luật thể thức trên văn bản chữ (loi.ra_the_thuc).
 """
@@ -13,6 +17,11 @@ import unicodedata
 
 QUOC_HIEU = "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM"
 TIEU_NGU = "Độc lập - Tự do - Hạnh phúc"
+
+DIEU_THI_HANH_MAC_DINH = (
+    "Quyết định này có hiệu lực kể từ ngày ký. "
+    "Thủ trưởng các cơ quan, đơn vị có liên quan chịu trách nhiệm thi hành Quyết định này."
+)
 
 LOAI_HO_TRO = (
     "Công văn",
@@ -33,11 +42,16 @@ _RE_UB_CAP = re.compile(
     r"\A((?:ỦY|UỶ)\s+BAN\s+NHÂN\s+DÂN|HỘI\s+ĐỒNG\s+NHÂN\s+DÂN)\s+"
     r"((?:TỈNH|THÀNH\s+PHỐ|HUYỆN|QUẬN|THỊ\s+XÃ|XÃ|PHƯỜNG|ĐẶC\s+KHU)\b.+)\Z"
 )
-_RE_VV_DAU = re.compile(r"\A(?:V/v|Về\s+việc)\s*[:.]?\s*", re.I)
+_RE_TIEN_TO_TRICH_YEU = re.compile(r"\A(?:V/v\.?|Về\s+việc|Về)(?:\s*[:.]\s*|\s+)", re.I)
+_RE_VV_HOAC_VE_VIEC = re.compile(r"\A(?:V/v\.?|Về\s+việc)(?:\s*[:.]\s*|\s+)", re.I)
+_RE_VE_DAU = re.compile(r"\AVề(?:\s*[:.]\s*|\s+)", re.I)
 _RE_CAN_CU_DAU = re.compile(r"\A(?:Căn\s+cứ|Xét|Theo\s+đề\s+nghị|Theo\s+báo\s+cáo)(?=\s|\Z)", re.I)
 _RE_DIEU_SO = re.compile(r"\AĐiều\s+\d+\s*[.:]\s*", re.I)
 _RE_MUC_SO = re.compile(r"\A\d{1,2}\s*[.)]\s*")
 _RE_GACH_DAU = re.compile(r"\A[-–—+•]\s*")
+_RE_NHU_DIEU_CUOI = re.compile(r"\bNhư\s+Điều\s+cuối\b", re.I)
+_RE_DUOI_DAU_KET = re.compile(r"(?:\s*\./\.|\s*\./|\s*/\.)+\s*\Z")
+_RE_DUOI_KET_THUC = re.compile(r"(?:\s*\./\.|\s*\./|\s*/\.|[.;:])+\s*\Z")
 _THUT_KY = " " * 28
 
 
@@ -80,11 +94,12 @@ def tach_co_quan(co_quan: str) -> list[str]:
     return [mot]
 
 
-def suy_chu_the_ban_hanh(co_quan: str, chuc_vu_ky: list[str]) -> str:
-    """Xác định dòng chủ thể ban hành viết hoa cho Quyết định (Mẫu 1.1/1.2) và Công điện (Mẫu 1.8)."""
-    cq_1dong = " ".join(_gon_dong(x).upper() for x in unicodedata.normalize("NFC", co_quan or "").splitlines() if _gon_dong(x))
+def suy_chu_the_ban_hanh_thuong(co_quan: str, chuc_vu_ky: list[str]) -> str:
+    """Xác định chủ thể ban hành dạng chữ thường (dùng cho câu mở đầu Công điện)."""
+    cq_1dong = " ".join(_gon_dong(x) for x in unicodedata.normalize("NFC", co_quan or "").splitlines() if _gon_dong(x))
     if not cq_1dong:
         return ""
+    cq_hoa = cq_1dong.upper()
     cv_lines = [_gon_dong(x).upper() for x in (chuc_vu_ky or []) if _gon_dong(x)]
     if any(x.startswith("TM.") for x in cv_lines):
         return cq_1dong
@@ -99,41 +114,106 @@ def suy_chu_the_ban_hanh(co_quan: str, chuc_vu_ky: list[str]) -> str:
         "VIỆN TRƯỞNG ",
         "THỐNG ĐỐC ",
     )
-    if cq_1dong.startswith(tien_to_thu_truong):
+    if cq_hoa.startswith(tien_to_thu_truong):
         return cq_1dong
     cv_ghep = " ".join(cv_lines)
-    if cq_1dong.startswith(("ỦY BAN NHÂN DÂN", "UỶ BAN NHÂN DÂN")) and "CHỦ TỊCH" in cv_ghep:
-        return f"CHỦ TỊCH {cq_1dong}"
-    if cq_1dong.startswith("BỘ ") and "BỘ TRƯỞNG" in cv_ghep:
-        return f"BỘ TRƯỞNG {cq_1dong}"
-    if cq_1dong.startswith("SỞ ") and "GIÁM ĐỐC" in cv_ghep:
-        return f"GIÁM ĐỐC {cq_1dong}"
+    if cq_hoa.startswith(("ỦY BAN NHÂN DÂN", "UỶ BAN NHÂN DÂN")) and "CHỦ TỊCH" in cv_ghep:
+        return f"Chủ tịch {cq_1dong}"
+    if cq_hoa.startswith("BỘ ") and "BỘ TRƯỞNG" in cv_ghep:
+        return f"Bộ trưởng {cq_1dong}"
+    if cq_hoa.startswith("SỞ ") and "GIÁM ĐỐC" in cv_ghep:
+        return f"Giám đốc {cq_1dong}"
     return cq_1dong
 
 
+def suy_chu_the_ban_hanh(co_quan: str, chuc_vu_ky: list[str]) -> str:
+    """Xác định dòng chủ thể ban hành viết hoa cho Quyết định (Mẫu 1.1/1.2) và Công điện (Mẫu 1.8)."""
+    return suy_chu_the_ban_hanh_thuong(co_quan, chuc_vu_ky).upper()
+
+
+def chuan_hoa_trich_yeu_noi_dung(trich_yeu: str) -> str:
+    """Bỏ tiền tố 'V/v', 'Về việc', 'Về' ở đầu rồi hạ chữ hoa đầu khi từ thứ hai viết thường (mục 8 điểm 7)."""
+    s = _gon_dong(trich_yeu).rstrip(".:;")
+    for _ in range(2):
+        s2 = _RE_TIEN_TO_TRICH_YEU.sub("", s, count=1).strip()
+        if s2 == s:
+            break
+        s = s2
+    if not s:
+        return ""
+    tu = s.split()
+    if len(tu) >= 2:
+        chu_tu_1 = [c for c in tu[0] if c.isalpha()]
+        chu_tu_2 = [c for c in tu[1] if c.isalpha()]
+        la_viet_tat = len(chu_tu_1) >= 2 and all(c.isupper() for c in chu_tu_1)
+        if (
+            not la_viet_tat
+            and chu_tu_1
+            and chu_tu_1[0].isupper()
+            and chu_tu_2
+            and chu_tu_2[0].islower()
+        ):
+            for idx, ch in enumerate(s):
+                if ch.isalpha():
+                    s = s[:idx] + ch.lower() + s[idx + 1 :]
+                    break
+    return s
+
+
+def cau_mo_dau(truong: dict) -> str:
+    """Câu mở đầu cố định do mã viết theo mục 8 điểm 2 (dùng chung cho cả mo_hinh và nguyen_van)."""
+    loai = _gon_dong(str(truong.get("loaiVanBan") or ""))
+    co_quan = " ".join(_gon_dong(x) for x in unicodedata.normalize("NFC", str(truong.get("coQuan") or "")).splitlines() if _gon_dong(x))
+    chuc_vu_ky = [_gon_dong(x).upper() for x in _chuan_danh_sach_chuoi(truong.get("chucVuKy"))]
+    if loai == "Công văn":
+        ty = chuan_hoa_trich_yeu_noi_dung(str(truong.get("trichYeu") or ""))
+        if ty and co_quan:
+            return f"Về việc {ty}, {co_quan} có ý kiến như sau:"
+        if co_quan:
+            return f"{co_quan} có ý kiến như sau:"
+        return f"Về việc {ty}:" if ty else ""
+    if loai == "Thông báo":
+        return f"{co_quan} thông báo như sau:" if co_quan else ""
+    if loai == "Công điện":
+        chu_the = suy_chu_the_ban_hanh_thuong(co_quan, chuc_vu_ky)
+        return f"{chu_the} yêu cầu:" if chu_the else ""
+    return ""
+
+
+def _sach_duoi_muc(s: str) -> str:
+    """Bỏ các dấu kết thúc './.', './', '/.' bị mô hình tự đưa vào cuối mục/điều."""
+    return _RE_DUOI_DAU_KET.sub("", s.rstrip()).rstrip()
+
+
 def _them_dau_ket_thuc(doan: str) -> str:
-    """Đặt dấu kết thúc './.' vào cuối đoạn cuối phần nội dung."""
-    s = doan.rstrip()
+    """Đặt đúng một dấu kết thúc './.' vào cuối đoạn cuối phần nội dung, không bao giờ thành '././.'."""
+    s = _RE_DUOI_KET_THUC.sub("", doan.rstrip()).rstrip()
     if not s:
         return "./."
-    if s.endswith("./."):
-        return s
-    if s.endswith("."):
-        return s + "/."
-    if s.endswith((";", ":")):
-        return s[:-1] + "./."
     return s + "./."
 
 
 def _chuan_dong_trich_yeu_cong_van(trich_yeu: str) -> str:
-    s = _gon_dong(trich_yeu).rstrip(".:;")
-    s = _RE_VV_DAU.sub("", s).strip()
+    s = chuan_hoa_trich_yeu_noi_dung(trich_yeu)
     return f"V/v {s}" if s else "V/v"
 
 
-def _chuan_trich_yeu_tieu_de(trich_yeu: str) -> str:
+def _chuan_trich_yeu_tieu_de(trich_yeu: str, loai: str = "") -> str:
     # Bỏ dấu chấm hoặc hai chấm cuối để khoi.py luôn nhận đúng vai 'trich_yeu'
-    return _gon_dong(trich_yeu).rstrip(".:")
+    s = _gon_dong(trich_yeu).rstrip(".:;")
+    if not s:
+        return ""
+    if loai in ("Quyết định (cá biệt)", "Công điện"):
+        nd = chuan_hoa_trich_yeu_noi_dung(s)
+        return f"Về việc {nd}" if nd else ""
+    if loai == "Thông báo":
+        if _RE_VV_HOAC_VE_VIEC.match(s):
+            nd = chuan_hoa_trich_yeu_noi_dung(s)
+            return f"Về việc {nd}" if nd else ""
+        if _RE_VE_DAU.match(s):
+            nd = chuan_hoa_trich_yeu_noi_dung(s)
+            return f"Về {nd}" if nd else ""
+    return s
 
 
 def _chuan_danh_sach_chuoi(ds) -> list[str]:
@@ -165,43 +245,51 @@ def _chuan_dong_can_cu(dong: str) -> str:
     return s
 
 
-def dung_than(loai_van_ban: str, than_obj: dict | None, *, ket_thuc_dau: bool = True) -> list[str]:
+def dung_than(
+    loai_van_ban: str,
+    than_obj: dict | None,
+    *,
+    ket_thuc_dau: bool = True,
+    cau_mo: str = "",
+    dieu_thi_hanh: str = "",
+) -> list[str]:
     """Dựng danh sách đoạn văn của phần thân từ đối tượng JSON đã sinh (hoặc đang sinh dở)."""
     obj = than_obj if isinstance(than_obj, dict) else {}
     if loai_van_ban == "Quyết định (cá biệt)":
         dieu_tho = [str(x) for x in (obj.get("dieu") or []) if _gon(str(x))]
+        dth = _gon_dong(dieu_thi_hanh)
+        if dth:
+            dieu_tho.append(dth)
         doan: list[str] = []
         for idx, raw in enumerate(dieu_tho, 1):
             nd = _RE_DIEU_SO.sub("", _gon_dong(raw)).strip()
+            nd = _sach_duoi_muc(nd)
             if not nd:
                 continue
-            if ket_thuc_dau and not nd.endswith((".", "!", "?", "./.")):
+            if ket_thuc_dau and not nd.endswith((".", "!", "?")):
                 nd += "."
             doan.append(f"Điều {idx}. {nd}")
         if doan and ket_thuc_dau:
             doan[-1] = _them_dau_ket_thuc(doan[-1])
         return doan
 
-    mo_dau = _gon_dong(str(obj.get("mo_dau") or ""))
-    muc_tho = [_RE_MUC_SO.sub("", _gon_dong(str(x))).strip() for x in (obj.get("muc") or []) if _gon(str(x))]
+    muc_tho = [_sach_duoi_muc(_RE_MUC_SO.sub("", _gon_dong(str(x))).strip()) for x in (obj.get("muc") or []) if _gon(str(x))]
     muc_tho = [x for x in muc_tho if x]
-    ket = _gon_dong(str(obj.get("ket") or ""))
 
     doan = []
-    if mo_dau:
-        doan.append(mo_dau)
+    mo = _gon_dong(cau_mo)
+    if mo:
+        doan.append(mo)
     if len(muc_tho) >= 2:
         for idx, nd in enumerate(muc_tho, 1):
-            if ket_thuc_dau and not nd.endswith((".", "!", "?", ";", ":", "./.")):
+            if ket_thuc_dau and not nd.endswith((".", "!", "?", ";", ":")):
                 nd += "."
             doan.append(f"{idx}. {nd}")
     elif len(muc_tho) == 1:
         nd = muc_tho[0]
-        if ket_thuc_dau and not nd.endswith((".", "!", "?", ";", ":", "./.")):
+        if ket_thuc_dau and not nd.endswith((".", "!", "?", ";", ":")):
             nd += "."
         doan.append(nd)
-    if ket:
-        doan.append(ket)
 
     if doan and ket_thuc_dau:
         doan[-1] = _them_dau_ket_thuc(doan[-1])
@@ -209,7 +297,7 @@ def dung_than(loai_van_ban: str, than_obj: dict | None, *, ket_thuc_dau: bool = 
 
 
 def dung_van_ban(truong: dict, than_obj: dict | None, *, dang_sinh: bool = False) -> str:
-    """Dựng toàn văn bản chữ đủ thể thức từ các trường mục 3 và phần thân JSON."""
+    """Dựng toàn văn bản chữ đủ thể thức từ các trường mục 3, mục 8 và phần thân JSON."""
     loai = _gon_dong(str(truong.get("loaiVanBan") or ""))
     co_quan = str(truong.get("coQuan") or "")
     so_ky_hieu = _gon_dong(str(truong.get("soKyHieu") or ""))
@@ -220,6 +308,7 @@ def dung_van_ban(truong: dict, than_obj: dict | None, *, dang_sinh: bool = False
     kinh_gui = [x for x in kinh_gui if x]
     can_cu = [_chuan_dong_can_cu(x) for x in _chuan_danh_sach_chuoi(truong.get("canCu"))]
     can_cu = [x for x in can_cu if x]
+    dieu_thi_hanh = _gon_dong(str(truong.get("dieuThiHanh") or ""))
     noi_nhan = [_chuan_muc_kinh_gui(x) for x in _chuan_danh_sach_chuoi(truong.get("noiNhan"))]
     noi_nhan = [x for x in noi_nhan if x]
     don_vi_luu = _gon_dong(str(truong.get("donViLuu") or "")).rstrip(".")
@@ -254,14 +343,14 @@ def dung_van_ban(truong: dict, than_obj: dict | None, *, dang_sinh: bool = False
     elif loai == "Thông báo":
         dong.append("")
         dong.append(_TEN_LOAI_HOA[loai])
-        ty = _chuan_trich_yeu_tieu_de(trich_yeu)
+        ty = _chuan_trich_yeu_tieu_de(trich_yeu, loai)
         if ty:
             dong.append(ty)
         dong.append("")
     elif loai == "Quyết định (cá biệt)":
         dong.append("")
         dong.append(_TEN_LOAI_HOA[loai])
-        ty = _chuan_trich_yeu_tieu_de(trich_yeu)
+        ty = _chuan_trich_yeu_tieu_de(trich_yeu, loai)
         if ty:
             dong.append(ty)
         dong.append("")
@@ -278,7 +367,7 @@ def dung_van_ban(truong: dict, than_obj: dict | None, *, dang_sinh: bool = False
     elif loai == "Công điện":
         dong.append("")
         dong.append(_TEN_LOAI_HOA[loai])
-        ty = _chuan_trich_yeu_tieu_de(trich_yeu)
+        ty = _chuan_trich_yeu_tieu_de(trich_yeu, loai)
         if ty:
             dong.append(ty)
         dong.append("")
@@ -290,20 +379,33 @@ def dung_van_ban(truong: dict, than_obj: dict | None, *, dang_sinh: bool = False
                 dong.append(f"- {kg}{ket_dau}")
             dong.append("")
 
-    # 3. Phần thân
-    doan_than = dung_than(loai, than_obj, ket_thuc_dau=not dang_sinh)
+    # 3. Phần thân (mã viết câu mở đầu và ghép dieuThiHanh làm Điều cuối của Quyết định)
+    mo_dau_ma = cau_mo_dau(truong)
+    doan_than = dung_than(
+        loai,
+        than_obj,
+        ket_thuc_dau=not dang_sinh,
+        cau_mo=mo_dau_ma,
+        dieu_thi_hanh=dieu_thi_hanh if loai == "Quyết định (cá biệt)" else "",
+    )
     for d in doan_than:
         dong.append(d)
     if doan_than:
         dong.append("")
 
-    # 4. Phần cuối: Nơi nhận và khối ký
+    # 4. Phần cuối: Nơi nhận và khối ký ("Như Điều cuối" luôn đổi thành số thật)
     dong.append("Nơi nhận:")
     if not noi_nhan:
         if loai in ("Công văn", "Công điện"):
             noi_nhan = ["Như trên"]
         elif loai == "Quyết định (cá biệt)":
             noi_nhan = ["Như Điều cuối"]
+    if loai == "Quyết định (cá biệt)" and doan_than:
+        so_dieu_cuoi = len(doan_than)
+        noi_nhan = [
+            _RE_NHU_DIEU_CUOI.sub(f"Như Điều {so_dieu_cuoi}", nn)
+            for nn in noi_nhan
+        ]
     for nn in noi_nhan:
         dong.append(f"- {nn};")
     dong.append(f"- Lưu: VT, {don_vi_luu}." if don_vi_luu else "- Lưu: VT.")

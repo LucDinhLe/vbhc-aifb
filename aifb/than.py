@@ -1,14 +1,17 @@
 """Sinh phần thân văn bản dạng JSON, đọc JSON dở, kiểm thân và chuyển nguyên văn (aifb/than.py).
 
-Bám mục 4 và mục 5 của THIET-KE-SOAN-KHUNG.md:
-- Lời nhắc chỉ cho phép diễn đạt lại và sắp xếp ý người dùng đưa; cấm tự thêm việc, người,
-  cơ quan, số liệu, ngày tháng, văn bản viện dẫn.
-- json_schema cho bốn loại văn bản (Công văn/Thông báo/Công điện: mo_dau, muc[1..8], ket;
-  Quyết định (cá biệt): dieu[2..6]).
+Bám mục 4, mục 5 và mục 8 của THIET-KE-SOAN-KHUNG.md:
+- Tắt LoRA (scale 0) khi soạn; mã tự viết câu mở đầu cho Công văn, Thông báo, Công điện.
+- json_schema:
+  - Công văn, Thông báo, Công điện: {"muc": [str, 1..8]} (bỏ mo_dau và ket).
+  - Quyết định (cá biệt): {"dieu": [str, 1..6]} chỉ cho phần nội dung (mã tự ghép dieuThiHanh làm điều cuối).
 - Đọc JSON dở an toàn khi đang stream để ghép ngay vào khung (chu.toanVan).
-- Chọn bật/tắt LoRA (scale 1.0 hoặc 0.0) theo từng yêu cầu.
-- Kiểm thân 4 mã (tu_them, bo_sot, trung_y, dong_la) cộng kiem.ky.thieu_ten; sinh lại đúng
-  một lần kèm danh sách lỗi; còn trung_y thì bỏ mục sau; còn lỗi khác thì chuyển nguyen_van.
+- Kiểm thân 4 mã (tu_them, bo_sot, trung_y, dong_la) cộng kiem.ky.thieu_ten:
+  - tu_them bắt thêm: viện dẫn Điều/khoản/điểm ngoài đầu vào (trừ số điều của chính quyết định không kèm tên văn bản),
+    tên Luật/Nghị định/Thông tư/Nghị quyết/Quyết định số ngoài đầu vào, mục/điều có độ phủ từ nội dung < 0,5,
+    và điều hiệu lực/trách nhiệm thi hành tự thêm trong Quyết định.
+  - trung_y bắt thêm: mục diễn đạt lại mục khác hoặc nhắc lại trách nhiệm đã giao.
+- Sinh lại đúng một lần kèm danh sách lỗi; còn trung_y thì bỏ mục trùng; còn lỗi khác thì chuyển nguyen_van.
 """
 from __future__ import annotations
 
@@ -24,13 +27,16 @@ HE_SOAN_THAN = (
     "Quy tắc bắt buộc:\n"
     "1. Chỉ trả về đúng một đối tượng JSON hợp lệ theo lược đồ được yêu cầu, không giải thích thêm.\n"
     "2. KHÔNG viết Quốc hiệu, Tiêu ngữ, tên cơ quan ban hành, số ký hiệu, địa danh, ngày ban hành, "
-    "tên loại, trích yếu, Kính gửi, căn cứ, Nơi nhận, chức vụ ký, họ tên người ký hay dấu './.'.\n"
+    "tên loại, trích yếu, Kính gửi, căn cứ, câu mở đầu, câu kết, Nơi nhận, chức vụ ký, họ tên người ký hay dấu './.'.\n"
     "3. Chỉ diễn đạt lại cho trang trọng, mạch lạc và sắp xếp ý từ mục \"Nội dung chính\" mà người dùng cung cấp.\n"
     "4. Tuyệt đối KHÔNG tự thêm việc mới, KHÔNG thêm tên người, tên cơ quan, đơn vị, số liệu, mốc ngày, "
-    "hay số ký hiệu văn bản viện dẫn nào không có trong thông tin đầu vào. Thông tin nào thiếu thì bỏ qua.\n"
-    "5. Giữ đầy đủ mọi số liệu, ngày tháng, tên cơ quan, tên người đã nêu trong \"Nội dung chính\".\n"
-    "6. Không dùng chỗ trống kiểu [Họ và tên], dấu ba chấm '…', ký tự nước ngoài, ký hiệu Markdown, "
-    "không viết dòng in hoa toàn bộ, không lặp ý giữa các mục."
+    "KHÔNG tự thêm viện dẫn Điều, khoản, điểm hay tên Luật, Nghị định, Thông tư, Nghị quyết, Quyết định số nào không có trong đầu vào.\n"
+    "5. Đối với Quyết định: chỉ viết các điều nội dung từ \"Nội dung chính\"; TUYỆT ĐỐI KHÔNG viết điều hiệu lực thi hành, "
+    "điều trách nhiệm thi hành, lời khen ngợi, dặn dò hay nhận xét chủ quan (hệ thống tự ghép điều thi hành ở cuối).\n"
+    "6. Giữ đầy đủ mọi số liệu, ngày tháng, tên cơ quan, tên người đã nêu trong \"Nội dung chính\".\n"
+    "7. Không lặp ý giữa các mục/điều, không viết thêm mục/điều chỉ để nhắc lại trách nhiệm đã giao ở mục/điều trước.\n"
+    "8. Không dùng chỗ trống kiểu [Họ và tên], dấu ba chấm '…', ký tự nước ngoài, ký hiệu Markdown, "
+    "không viết dòng in hoa toàn bộ."
 )
 
 MA_THAN_LOI = (
@@ -51,7 +57,7 @@ MA_THAN_CHUYEN_NGUYEN_VAN = (
 # 1. json_schema và lời nhắc
 # ======================================================================================
 def json_schema_cho_loai(loai_van_ban: str) -> dict:
-    """Trả json_schema cho llama-server theo loại văn bản (mục 4 thiết kế)."""
+    """Trả json_schema cho llama-server theo mục 8 thiết kế."""
     if loai_van_ban == "Quyết định (cá biệt)":
         return {
             "type": "object",
@@ -59,7 +65,7 @@ def json_schema_cho_loai(loai_van_ban: str) -> dict:
                 "dieu": {
                     "type": "array",
                     "items": {"type": "string", "minLength": 5},
-                    "minItems": 2,
+                    "minItems": 1,
                     "maxItems": 6,
                 }
             },
@@ -69,16 +75,14 @@ def json_schema_cho_loai(loai_van_ban: str) -> dict:
     return {
         "type": "object",
         "properties": {
-            "mo_dau": {"type": "string"},
             "muc": {
                 "type": "array",
                 "items": {"type": "string", "minLength": 5},
                 "minItems": 1,
                 "maxItems": 8,
             },
-            "ket": {"type": "string"},
         },
-        "required": ["mo_dau", "muc", "ket"],
+        "required": ["muc"],
         "additionalProperties": False,
     }
 
@@ -92,7 +96,7 @@ def _ds_chuoi(v) -> list[str]:
 
 
 def tao_loi_nhac(truong: dict, ds_loi_cu: list[dict] | None = None) -> str:
-    """Dựng lời nhắc phần người dùng từ biểu mẫu mục 3 (và danh sách lỗi nếu là lần sinh lại)."""
+    """Dựng lời nhắc phần người dùng từ biểu mẫu (và danh sách lỗi nếu là lần sinh lại)."""
     loai = str(truong.get("loaiVanBan") or "").strip()
     co_quan = str(truong.get("coQuan") or "").strip()
     ngay = str(truong.get("ngay") or "").strip()
@@ -116,23 +120,20 @@ def tao_loi_nhac(truong: dict, ds_loi_cu: list[dict] | None = None) -> str:
 
     if loai == "Quyết định (cá biệt)":
         dong.append(
-            "Yêu cầu định dạng JSON {\"dieu\": [...]} (2 đến 6 điều):\n"
+            "Yêu cầu định dạng JSON {\"dieu\": [...]} (1 đến 6 điều nội dung):\n"
             "- Không tự ghi \"Điều 1.\", \"Điều 2.\" ở đầu mỗi phần tử vì hệ thống sẽ tự đánh số.\n"
-            "- Các điều đầu thể hiện đầy đủ nội dung người dùng cung cấp, giữ nguyên mọi số liệu, ngày tháng, tên cơ quan, tên người.\n"
-            "- Điều cuối quy định hiệu lực thi hành và trách nhiệm thi hành; chỉ nêu cơ quan có trong đầu vào hoặc dùng cụm chung \"Thủ trưởng các cơ quan, đơn vị liên quan\", không tự thêm tên cơ quan mới."
+            "- Chỉ thể hiện đúng và đủ các nội dung trong \"Nội dung chính\", giữ nguyên mọi số liệu, ngày tháng, tên cơ quan, tên người.\n"
+            "- TUYỆT ĐỐI KHÔNG viết điều hiệu lực thi hành, điều trách nhiệm thi hành, lời khen ngợi, dặn dò hay nhận xét chủ quan (hệ thống tự ghép điều thi hành làm điều cuối).\n"
+            "- Không viện dẫn thêm Điều, khoản, điểm hay tên Luật, Nghị định, Thông tư, Nghị quyết, Quyết định số nào ngoài đầu vào.\n"
+            "- Không viết thêm điều chỉ để nhắc lại trách nhiệm đã giao ở điều trước."
         )
     else:
-        ghi_chu_loai = (
-            " Không viết lại dòng \"... điện:\" trong mo_dau."
-            if loai == "Công điện"
-            else ""
-        )
         dong.append(
-            "Yêu cầu định dạng JSON {\"mo_dau\": \"...\", \"muc\": [...], \"ket\": \"...\"} (muc gồm 1 đến 8 phần tử):\n"
-            f"- mo_dau: 1 câu dẫn nhập ngắn phù hợp ngữ cảnh.{ghi_chu_loai}\n"
-            "- muc: các ý triển khai từ \"Nội dung chính\", không tự ghi số thứ tự \"1.\", \"2.\" ở đầu vì hệ thống tự đánh số; mỗi ý một nội dung riêng, không lặp lại ý của mục khác.\n"
-            "- ket: 1 câu kết đề nghị thực hiện hoặc báo cáo (nếu có hạn báo cáo thì giữ đúng ngày trong đầu vào; có thể để rỗng nếu mọi ý đã nêu đủ trong muc).\n"
-            "- Giữ đầy đủ mọi số liệu, ngày tháng, tên cơ quan, tên người trong \"Nội dung chính\" và không thêm bất kỳ tên người, cơ quan, số liệu, ngày tháng hay số hiệu văn bản nào ngoài đầu vào."
+            "Yêu cầu định dạng JSON {\"muc\": [...]} (1 đến 8 mục):\n"
+            "- Hệ thống đã tự viết câu mở đầu và dấu './.', nên KHÔNG viết câu mở đầu, KHÔNG viết câu kết và KHÔNG viết './.'.\n"
+            "- Không tự ghi số thứ tự \"1.\", \"2.\" ở đầu mỗi phần tử vì hệ thống sẽ tự đánh số.\n"
+            "- Mỗi mục trình bày một ý riêng từ \"Nội dung chính\", không diễn đạt lại mục khác và không nhắc lại trách nhiệm đã giao.\n"
+            "- Giữ đầy đủ mọi số liệu, ngày tháng, tên cơ quan, tên người trong \"Nội dung chính\" và không thêm bất kỳ tên người, cơ quan, số liệu, ngày tháng hay văn bản viện dẫn nào ngoài đầu vào."
         )
 
     if ds_loi_cu:
@@ -143,11 +144,11 @@ def tao_loi_nhac(truong: dict, ds_loi_cu: list[dict] | None = None) -> str:
             ts = item.get("thamSo") or {}
             chi_tiet = ts.get("doiTuong") or ts.get("chiTiet") or ""
             if ma_loi == "kiem.than.tu_them":
-                dong.append(f"- {ma_loi}: bỏ các thông tin tự thêm không có trong đầu vào ({chi_tiet}).")
+                dong.append(f"- {ma_loi}: bỏ các thông tin tự thêm, viện dẫn ngoài đầu vào hoặc điều/mục ngoài nội dung chính ({chi_tiet}).")
             elif ma_loi == "kiem.than.bo_sot":
                 dong.append(f"- {ma_loi}: bổ sung đầy đủ các số liệu, ngày tháng, cơ quan bị thiếu ({chi_tiet}).")
             elif ma_loi == "kiem.than.trung_y":
-                dong.append(f"- {ma_loi}: gộp hoặc bỏ các mục bị trùng ý ({chi_tiet}).")
+                dong.append(f"- {ma_loi}: bỏ các mục/điều trùng ý, diễn đạt lại hoặc nhắc lại trách nhiệm đã giao ({chi_tiet}).")
             elif ma_loi == "kiem.than.dong_la":
                 dong.append(f"- {ma_loi}: xóa dòng in hoa toàn bộ, chỗ trống [...], dấu '…' hoặc ký tự lạ ({chi_tiet}).")
             else:
@@ -221,11 +222,9 @@ def _chuan_hoa_ket_qua_json(obj: dict, loai_van_ban: str) -> dict:
         if isinstance(dieu, list):
             return {"dieu": [str(x) for x in dieu if isinstance(x, str)]}
         return {"dieu": []}
-    mo_dau = obj.get("mo_dau") if isinstance(obj.get("mo_dau"), str) else ""
     muc_raw = obj.get("muc")
     muc = [str(x) for x in muc_raw if isinstance(x, str)] if isinstance(muc_raw, list) else []
-    ket = obj.get("ket") if isinstance(obj.get("ket"), str) else ""
-    return {"mo_dau": mo_dau, "muc": muc, "ket": ket}
+    return {"muc": muc}
 
 
 def doc_json_do(chuoi_tho: str, loai_van_ban: str) -> dict:
@@ -234,7 +233,6 @@ def doc_json_do(chuoi_tho: str, loai_van_ban: str) -> dict:
     if not s:
         return _chuan_hoa_ket_qua_json({}, loai_van_ban)
 
-    # Thử đọc chuẩn trước
     try:
         d = json.loads(s)
         if isinstance(d, dict):
@@ -242,7 +240,6 @@ def doc_json_do(chuoi_tho: str, loai_van_ban: str) -> dict:
     except Exception:
         pass
 
-    # Cắt bỏ phần rác trước dấu '{' đầu tiên nếu có
     start = s.find("{")
     if start < 0:
         return _chuan_hoa_ket_qua_json({}, loai_van_ban)
@@ -293,11 +290,9 @@ def doc_json_do(chuoi_tho: str, loai_van_ban: str) -> dict:
                     if not da_dong_item:
                         break
                 else:
-                    # Bỏ qua token lạ trong mảng
                     i += 1
             ket[key] = arr
         else:
-            # Bỏ qua giá trị không phải chuỗi/mảng tới dấu phẩy hoặc đóng ngoặc
             while i < n and s[i] not in ",}":
                 i += 1
 
@@ -317,10 +312,10 @@ def doc_json_day_du(chuoi_tho: str, loai_van_ban: str) -> dict | None:
         return None
     if loai_van_ban == "Quyết định (cá biệt)":
         dieu = d.get("dieu")
-        if not isinstance(dieu, list) or len(dieu) < 2:
+        if not isinstance(dieu, list) or len(dieu) < 1:
             return None
         dieu_sach = [str(x).strip() for x in dieu if isinstance(x, str) and str(x).strip()]
-        if len(dieu_sach) < 2:
+        if len(dieu_sach) < 1:
             return None
         return {"dieu": dieu_sach}
     if not isinstance(d.get("muc"), list):
@@ -328,13 +323,11 @@ def doc_json_day_du(chuoi_tho: str, loai_van_ban: str) -> dict | None:
     muc_sach = [str(x).strip() for x in d["muc"] if isinstance(x, str) and str(x).strip()]
     if not muc_sach:
         return None
-    mo_dau = str(d.get("mo_dau") or "").strip() if isinstance(d.get("mo_dau"), str) else ""
-    ket = str(d.get("ket") or "").strip() if isinstance(d.get("ket"), str) else ""
-    return {"mo_dau": mo_dau, "muc": muc_sach, "ket": ket}
+    return {"muc": muc_sach}
 
 
 # ======================================================================================
-# 3. Chuẩn hoá và trích thực thể cho kiểm thân (mục 5)
+# 3. Chuẩn hoá và trích thực thể cho kiểm thân (mục 5 và mục 8)
 # ======================================================================================
 _RE_NGAY_CHU = re.compile(
     r"ngày\s+(\d{1,2})\s+tháng\s+(\d{1,2})\s+năm\s+(\d{4})",
@@ -358,7 +351,55 @@ _RE_KY_HIEU_THUONG = re.compile(
     r"(?<![\d/])(\d{1,5})/(\d{4})/([A-ZĐ]{2,10}\d{0,2}(?:-[A-ZĐa-zđ0-9&]{1,14}){0,3})"
 )
 _RE_SO_TU = re.compile(r"(?<![\w/.])(\d+(?:[.,]\d+)*)(?![\w/.])")
-_RE_DIEU_NOI_BO = re.compile(r"\b(?:Điều|Khoản|khoản|Điểm|điểm|Mục|mục)\s+(\d{1,2})\b")
+
+# Viện dẫn Điều, khoản, điểm và tên văn bản pháp quy (mục 8 điểm 5)
+_RE_VIEN_DAN_DIEU = re.compile(r"\b[Đđ]iều\s+(\d{1,3})\b")
+_RE_VIEN_DAN_KHOAN = re.compile(r"\b[Kk]hoản\s+(\d{1,3})\b")
+_RE_VIEN_DAN_DIEM = re.compile(r"\b[Đđ]iểm\s+([a-zđ](?![A-Za-zÀ-ỹĐđ])|\d{1,2}(?![\d.,/%]))")
+_RE_KEM_TEN_VB = re.compile(
+    r"\A(?:\s*(?:,|và|của|tại|theo|trong|thuộc))*"
+    r"\s*(?:(?:[Kk]hoản|[Đđ]iểm|[Mm]ục|[Cc]hương)\s+[\wđ]+\s*)*"
+    r"(?:của\s+)?(?:Bộ\s+luật|Luật|Nghị\s+định|Thông\s+tư|Nghị\s+quyết|Pháp\s+lệnh|Quyết\s+định\s+số|Chỉ\s+thị)\b",
+    re.I,
+)
+_RE_TEN_LUAT = re.compile(
+    r"(?<!pháp\s)(?<!Pháp\s)\b((?:Bộ\s+luật|Luật)\s+(?:số\s+[\w/\-Đđ…\.]+|[A-ZĐÀ-Ỹ][^\n.;:()]{2,80}?))"
+    r"(?=\s+(?:ngày\s+\d|năm\s+\d|số\s+\d|được\b|của\b|hiện\s+hành\b|có\s+hiệu\s+lực\b|"
+    r"và\s+(?:các|những|quy)\b|theo\b|tại\b|trong\b|để\b|quy\s+định\b)|[.;:()\n]|\Z)"
+)
+_RE_TEN_VB_KHAC = re.compile(
+    r"\b((?:Nghị\s+định|Thông\s+tư(?:\s+liên\s+tịch)?|Nghị\s+quyết)"
+    r"(?:\s+số\s+[\w/\-Đđ…\.]+|\s+[A-ZĐÀ-Ỹ][^\n.;:()]{2,80}?)?)"
+    r"(?=\s+(?:ngày\s+\d|năm\s+\d|của\b|về\b|quy\s+định\b|hướng\s+dẫn\b|hiện\s+hành\b)|[.;:()\n]|\Z)"
+)
+_RE_QD_SO = re.compile(r"\b(Quyết\s+định\s+số\s+[\w/\-Đđ…\.]+)", re.I)
+
+# Điều hiệu lực / trách nhiệm thi hành bị cấm tự thêm trong Quyết định (mục 8 điểm 3)
+_RE_DIEU_THI_HANH_CAM = re.compile(
+    r"(?:có\s+hiệu\s+lực(?:\s+thi\s+hành)?|hiệu\s+lực\s+thi\s+hành|"
+    r"chịu\s+trách\s+nhiệm\s+thi\s+hành\s+(?:văn\s+bản\s+)?quyết\s+định|"
+    r"trách\s+nhiệm\s+thi\s+hành\s+(?:văn\s+bản\s+)?quyết\s+định)",
+    re.I,
+)
+
+# Cụm từ nhắc lại trách nhiệm đã giao (mục 8 điểm 6)
+_RE_NHAC_TRACH_NHIEM = re.compile(
+    r"\b(?:chịu\s+trách\s+nhiệm|có\s+trách\s+nhiệm|trách\s+nhiệm\s+phối\s+hợp|"
+    r"phối\s+hợp\s+với|tổ\s+chức\s+thực\s+hiện|theo\s+dõi,\s*kiểm\s+tra)\b",
+    re.I,
+)
+
+# Từ hư và từ khung hành chính chung dùng khi tính độ phủ từ nội dung và trùng ý
+_TU_DUNG_NOI_DUNG = {
+    "và", "của", "các", "có", "là", "để", "được", "phải", "cần", "trong", "ngoài",
+    "với", "cho", "về", "tại", "theo", "từ", "đến", "này", "đó", "những", "một",
+    "như", "sau", "trên", "dưới", "bằng", "do", "vì", "khi", "nếu", "thì", "mà",
+    "nhưng", "hoặc", "hay", "cũng", "đã", "đang", "sẽ", "vẫn", "còn", "việc",
+    "qua", "vào", "ra", "lại", "tỉnh", "thành", "phố", "xã", "phường", "cơ",
+    "quan", "đơn", "vị", "thực", "hiện", "tổ", "chức", "trách", "nhiệm", "chịu",
+    "phối", "hợp", "chủ", "trì", "nghiêm", "túc", "đầy", "đủ", "đúng", "quy",
+    "định", "liên", "thuộc",
+}
 
 # Họ phổ biến tiếng Việt để nhận diện tên người bị mô hình tự đưa vào
 _HO_VIET = (
@@ -376,7 +417,6 @@ _RE_TEN_XUNG_HO = re.compile(
     r"(?<![\wÀ-ỹĐđ])(?:[Ôô]ng|[Bb]à|[Đđ]ồng\s+chí|Đ/c)\s+([A-ZĐÀ-Ỹ][a-zà-ỹđ]{1,8}(?:\s+[A-ZĐÀ-Ỹ][a-zà-ỹđ]{1,8}){1,3})(?![\wÀ-ỹĐđ])"
 )
 
-# Địa danh / cụm cố định bắt đầu bằng họ tiếng Việt để tránh bắt nhầm là tên người
 _DIA_DANH_LOAI_TRU = {
     "hồ chí minh", "lâm đồng", "hà nội", "hà tĩnh", "hà giang", "hà nam",
     "thái nguyên", "thái bình", "cao bằng", "tuyên quang", "lạng sơn", "gia lai",
@@ -393,7 +433,6 @@ _DIA_DANH_LOAI_TRU = {
     "đỗ xe", "mai táng", "tô màu", "giang mai", "lục địa", "lục quân",
 }
 
-# Nhận diện cơ quan / đơn vị hành chính cụ thể
 _RE_CQ_DANG = re.compile(
     r"(?<![\wÀ-ỹĐđ])(?:Ban\s+Thường\s+vụ\s+(?:Tỉnh|Thành|Đảng|Huyện)\s*ủy|Ban\s+Bí\s+thư|Bộ\s+Chính\s+trị|"
     r"Tỉnh\s+ủy(?:\s+[A-ZĐÀ-Ỹ][\wÀ-ỹ]*){0,3}|Thành\s+ủy(?:\s+[A-ZĐÀ-Ỹ][\wÀ-ỹ]*){0,3})"
@@ -465,7 +504,6 @@ def chuan_hoa_so(s: str) -> str:
     t = s.strip()
     if not t:
         return ""
-    # Dấu chấm ngăn cách hàng nghìn: 1.500 hoặc 1.200.000
     if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", t):
         t = t.replace(".", "")
     elif re.fullmatch(r"\d{1,3}(?:,\d{3})+", t):
@@ -545,11 +583,9 @@ def trich_ngay(van_ban: str) -> tuple[set[str], set[tuple[int, int]], set[str], 
             if _trong_spans(m.start(), m.end()):
                 continue
             d, mo = int(m.group(1)), int(m.group(2))
-            # Tránh nhầm 24/24 hoặc phân số không phải ngày tháng
             if not (1 <= d <= 31 and 1 <= mo <= 12):
                 continue
             if rx is _RE_NGAY_THANG_SO and "ngày" not in m.group(0).lower():
-                # Chỉ tính dd/mm không có chữ "ngày" nếu không giống tỷ lệ 1/2, 2/3, 3/4, 24/24
                 if d <= 4 and mo <= 4 and d < mo:
                     continue
             ngay_thang.add((d, mo))
@@ -566,7 +602,6 @@ def trich_ky_hieu_vb(van_ban: str) -> tuple[dict[str, str], list[tuple[int, int]
     for rx in (_RE_KY_HIEU_VB, _RE_KY_HIEU_THUONG):
         for m in rx.finditer(s):
             so, nam, ky = m.group(1), m.group(2), m.group(3)
-            # Bỏ qua trường hợp có chữ thường hoàn toàn như "m/s" hay "km/h"
             if not any(c.isupper() for c in ky):
                 continue
             ch = _chuan_hoa_ky_hieu(so, nam, ky)
@@ -575,16 +610,55 @@ def trich_ky_hieu_vb(van_ban: str) -> tuple[dict[str, str], list[tuple[int, int]
     return ket, spans
 
 
-def trich_so(van_ban: str, spans_bo: list[tuple[int, int]], *, bo_dieu_noi_bo: bool = False) -> dict[str, str]:
-    """Trích các số độc lập (ngoài ngày, ký hiệu văn bản và tham chiếu Điều/Khoản nội bộ)."""
+def _la_dieu_noi_bo_hop_le(van_ban: str, m: re.Match, loai: str, tong_so_dieu: int) -> bool:
+    """Kiểm một cụm 'Điều k' có phải tự dẫn số điều của chính quyết định (không kèm tên VB khác) không."""
+    if loai != "Quyết định (cá biệt)" or tong_so_dieu <= 0:
+        return False
+    so = int(m.group(1))
+    if not (1 <= so <= tong_so_dieu):
+        return False
+    sau = van_ban[m.end() : m.end() + 60]
+    if _RE_KEM_TEN_VB.search(sau):
+        return False
+    return True
+
+
+def trich_vien_dan_cau_truc(van_ban: str, *, loai: str = "", tong_so_dieu: int = 0) -> tuple[dict[str, str], list[tuple[int, int]]]:
+    """Trích các viện dẫn Điều, khoản, điểm (dict[chuẩn -> gốc]) và spans của Điều nội bộ hợp lệ."""
     s = unicodedata.normalize("NFC", van_ban or "")
-    bo = list(spans_bo)
-    if bo_dieu_noi_bo:
-        for m in _RE_DIEU_NOI_BO.finditer(s):
-            bo.append((m.start(1), m.end(1)))
+    ket: dict[str, str] = {}
+    spans_noi_bo: list[tuple[int, int]] = []
+    for m in _RE_VIEN_DAN_DIEU.finditer(s):
+        if _la_dieu_noi_bo_hop_le(s, m, loai, tong_so_dieu):
+            spans_noi_bo.append((m.start(1), m.end(1)))
+            continue
+        ket.setdefault(f"điều {int(m.group(1))}", m.group(0))
+    for m in _RE_VIEN_DAN_KHOAN.finditer(s):
+        ket.setdefault(f"khoản {int(m.group(1))}", m.group(0))
+    for m in _RE_VIEN_DAN_DIEM.finditer(s):
+        ket.setdefault(f"điểm {m.group(1).lower()}", m.group(0))
+    return ket, spans_noi_bo
+
+
+def trich_ten_vb_phap_quy(van_ban: str) -> dict[str, str]:
+    """Trích tên Luật, Nghị định, Thông tư, Nghị quyết, Quyết định số (mục 8 điểm 5)."""
+    s = unicodedata.normalize("NFC", van_ban or "")
+    ket: dict[str, str] = {}
+    for rx in (_RE_TEN_LUAT, _RE_TEN_VB_KHAC, _RE_QD_SO):
+        for m in rx.finditer(s):
+            goc = m.group(1).strip(" ,;.")
+            norm = re.sub(r"\s+", " ", goc).lower()
+            if norm:
+                ket.setdefault(norm, goc)
+    return ket
+
+
+def trich_so(van_ban: str, spans_bo: list[tuple[int, int]]) -> dict[str, str]:
+    """Trích các số độc lập ngoài ngày, ký hiệu văn bản và Điều nội bộ hợp lệ của chính quyết định."""
+    s = unicodedata.normalize("NFC", van_ban or "")
 
     def _trong_bo(a: int, b: int) -> bool:
-        return any(not (b <= sa or a >= sb) for sa, sb in bo)
+        return any(not (b <= sa or a >= sb) for sa, sb in spans_bo)
 
     ket: dict[str, str] = {}
     for m in _RE_SO_TU.finditer(s):
@@ -606,14 +680,12 @@ def trich_co_quan(van_ban: str) -> dict[str, str]:
             ch = _chuan_hoa_ten_cq(goc)
             if len(ch) < 4:
                 continue
-            # Bỏ cụm quá chung không chỉ cơ quan cụ thể (ví dụ "ban hành", "bộ phận", "phòng chống")
             if ch in (
                 "bộ phận", "bộ máy", "bộ tiêu chí", "ban hành", "ban đầu",
                 "sở hữu", "sở thích", "cục bộ", "công an nhân dân",
                 "văn phòng", "trung tâm", "ban quản lý", "cơ quan",
             ):
                 continue
-            # Với _RE_CQ_CHUNG, tránh cụm bắt đầu bằng "Bộ " theo sau là chữ thường đã bị cắt còn 1 từ
             if len(ch.split()) < 2 and ch not in ("ubnd", "hdnd", "vpcp", "ttcp"):
                 continue
             ket.setdefault(ch, goc)
@@ -627,21 +699,16 @@ def _co_quan_khop(cq_chuan: str, tap_cq_dau_vao: set[str], van_ban_dau_vao_chuan
     if cq_chuan in van_ban_dau_vao_chuan:
         return True
     for dv in tap_cq_dau_vao:
-        # "ubnd tỉnh" khớp "ubnd tỉnh lâm đồng"; "sở tài chính" khớp "sở tài chính tỉnh nghệ an"
         if dv.startswith(cq_chuan + " ") or cq_chuan.startswith(dv + " "):
             return True
-        # "ubnd các xã, phường" khớp "ubnd các xã, phường, đặc khu"
         if cq_chuan in dv or dv in cq_chuan:
-            # Tránh khớp quá ngắn như "bộ" hay "sở"
             ngan = cq_chuan if len(cq_chuan) <= len(dv) else dv
             if len(ngan) >= 8:
                 return True
-    # Nếu đầu vào nhắc "ubnd tỉnh <X>" thì "ubnd tỉnh" hợp lệ
     if cq_chuan in ("ubnd tỉnh", "ubnd tp", "ubnd thành phố", "ubnd xã", "ubnd phường"):
         goc_cap = cq_chuan.split()[-1]
         if any(dv.startswith("ubnd " + goc_cap) or dv.startswith("ubnd các " + goc_cap) for dv in tap_cq_dau_vao):
             return True
-    # "ubnd" đứng một mình hợp lệ nếu đầu vào đã có "ubnd ..."
     if cq_chuan == "ubnd" and any(dv.startswith("ubnd") for dv in tap_cq_dau_vao):
         return True
     return False
@@ -661,11 +728,8 @@ def trich_ten_nguoi(van_ban: str) -> dict[str, str]:
         ch = ten.lower()
         if ch in _DIA_DANH_LOAI_TRU:
             continue
-        # Nếu chỉ 2 từ (ví dụ "Lâm Đồng", "Hà Nội", "Tăng Cường"), chỉ lấy nếu sau xưng hô hoặc >= 3 từ
-        so_tu = len(ten.split())
-        if so_tu < 3:
+        if len(ten.split()) < 3:
             continue
-        # Bỏ nếu là một phần của cụm cơ quan/địa danh (đứng sau "tỉnh", "thành phố", "sở", "bộ", "đường", "phường", "xã")
         truoc = s[max(0, m.start() - 20) : m.start()].lower()
         if re.search(r"(?:tỉnh|thành phố|tp\.?|huyện|quận|xã|phường|đặc khu|đường|phố|trường|bệnh viện|sở|bộ)\s+$", truoc):
             continue
@@ -677,6 +741,19 @@ def _tap_tu(s: str) -> set[str]:
     t = unicodedata.normalize("NFC", s or "").lower()
     t = re.sub(r"\A(?:điều\s+\d+[.:]|\d{1,2}[.)])\s*", "", t)
     return set(re.findall(r"[0-9a-zà-ỹđ]+", t))
+
+
+def _tap_tu_noi_dung(s: str) -> set[str]:
+    return {w for w in _tap_tu(s) if w not in _TU_DUNG_NOI_DUNG}
+
+
+def _thuc_the_so_ngay_muc(s: str) -> set[str]:
+    """Tập số, ngày, ký hiệu chuẩn hoá xuất hiện trong một mục/điều (để không gộp nhầm mục có mốc mới)."""
+    n_iso, n_dm, _, sp_n = trich_ngay(s)
+    kh, sp_kh = trich_ky_hieu_vb(s)
+    so = trich_so(s, sp_n + sp_kh)
+    out = set(n_iso) | {f"{d:02d}/{m:02d}" for d, m in n_dm} | set(kh.keys()) | set(so.keys())
+    return out
 
 
 def _jaccard(a: set[str], b: set[str]) -> float:
@@ -691,15 +768,71 @@ def _cac_doan_than(loai_van_ban: str, than_obj: dict) -> tuple[list[str], list[s
     if loai_van_ban == "Quyết định (cá biệt)":
         dieu = [str(x).strip() for x in (than_obj.get("dieu") or []) if str(x).strip()]
         return dieu, dieu
-    mo_dau = str(than_obj.get("mo_dau") or "").strip()
     muc = [str(x).strip() for x in (than_obj.get("muc") or []) if str(x).strip()]
-    ket = str(than_obj.get("ket") or "").strip()
-    tat_ca = ([mo_dau] if mo_dau else []) + muc + ([ket] if ket else [])
-    return tat_ca, muc
+    return muc, muc
+
+
+def _tap_tu_dau_vao_noi_dung(truong: dict) -> set[str]:
+    """Tập từ khoá nội dung của đầu vào (không gồm canCu và dieuThiHanh để tránh mượn từ)."""
+    phan = [
+        str(truong.get("noiDungChinh") or ""),
+        str(truong.get("trichYeu") or ""),
+        str(truong.get("coQuan") or ""),
+        " ".join(_ds_chuoi(truong.get("kinhGui"))),
+    ]
+    return _tap_tu_noi_dung(" ".join(x for x in phan if x))
+
+
+def _tim_cap_trung_y(ds_muc: list[str], tu_dv_nd: set[str]) -> list[tuple[int, int, str]]:
+    """Tìm các cặp (i, j, lý_do) trùng ý: Jaccard >= 0,8, diễn đạt lại mục khác, hoặc nhắc lại trách nhiệm đã giao."""
+    cap_trung: list[tuple[int, int, str]] = []
+    tap_tu_muc = [_tap_tu(m) for m in ds_muc]
+    tap_nd_muc = [_tap_tu_noi_dung(m) for m in ds_muc]
+    in_dv_muc = [c & tu_dv_nd for c in tap_nd_muc]
+    thuc_the_muc = [_thuc_the_so_ngay_muc(m) for m in ds_muc]
+
+    da_gan_j: set[int] = set()
+    for i in range(len(ds_muc)):
+        for j in range(i + 1, len(ds_muc)):
+            diem = _jaccard(tap_tu_muc[i], tap_tu_muc[j])
+            if diem >= 0.8:
+                cap_trung.append((i, j, f"{diem:.2f}"))
+                da_gan_j.add(j)
+                continue
+            # Diễn đạt lại mục khác (phần lớn từ nội dung bám đầu vào của mục j đã có trong mục i)
+            in_i, in_j = in_dv_muc[i], in_dv_muc[j]
+            if in_i and in_j:
+                giao = in_i & in_j
+                ty_le = len(giao) / min(len(in_i), len(in_j))
+                tt_moi = thuc_the_muc[j] - thuc_the_muc[i]
+                if ty_le >= 0.75 and len(in_j - in_i) <= 1 and not tt_moi:
+                    cap_trung.append((i, j, "diễn đạt lại"))
+                    da_gan_j.add(j)
+
+    # Nhắc lại trách nhiệm đã giao hoặc không thêm từ khoá mới nào từ đầu vào so với các mục trước
+    da_co_tu: set[str] = set()
+    da_co_tt: set[str] = set()
+    for j in range(len(ds_muc)):
+        in_j = in_dv_muc[j]
+        if j > 0 and j not in da_gan_j and in_j:
+            moi_tu = in_j - da_co_tu
+            moi_tt = thuc_the_muc[j] - da_co_tt
+            if not moi_tt and (
+                len(moi_tu) == 0
+                or (len(moi_tu) <= 1 and bool(_RE_NHAC_TRACH_NHIEM.search(ds_muc[j])))
+            ):
+                best_i = max(range(j), key=lambda k: len(in_dv_muc[k] & in_j))
+                ly_do = "nhắc lại trách nhiệm" if _RE_NHAC_TRACH_NHIEM.search(ds_muc[j]) else "không thêm ý mới"
+                cap_trung.append((best_i, j, ly_do))
+                da_gan_j.add(j)
+        da_co_tu |= in_j
+        da_co_tt |= thuc_the_muc[j]
+
+    return cap_trung
 
 
 def kiem_than(truong: dict, than_obj: dict) -> list[dict]:
-    """Kiểm phần thân sau khi sinh theo mục 5 của THIET-KE-SOAN-KHUNG.md.
+    """Kiểm phần thân sau khi sinh theo mục 5 và mục 8 của THIET-KE-SOAN-KHUNG.md.
 
     Trả danh sách mục kiểm dạng {nhom, ma, trangThai, thamSo}.
     """
@@ -707,7 +840,6 @@ def kiem_than(truong: dict, than_obj: dict) -> list[dict]:
     noi_dung_chinh = str(truong.get("noiDungChinh") or "").strip()
     nguoi_ky = str(truong.get("nguoiKy") or "").strip()
 
-    # Dựng chuỗi toàn bộ đầu vào (kể cả ngày dạng chữ để khớp ngày dd tháng mm năm yyyy)
     ngay_str = str(truong.get("ngay") or "").strip()
     ngay_chu = khung.dinh_dang_ngay(ngay_str) if ngay_str else ""
     phan_dv = [
@@ -727,10 +859,12 @@ def kiem_than(truong: dict, than_obj: dict) -> list[dict]:
     ]
     toan_bo_dv = "\n".join(x for x in phan_dv if x)
     toan_bo_dv_chuan = _chuan_hoa_ten_cq(toan_bo_dv)
+    toan_bo_dv_lower = re.sub(r"\s+", " ", unicodedata.normalize("NFC", toan_bo_dv).lower())
 
     tat_ca_doan, ds_muc = _cac_doan_than(loai, than_obj if isinstance(than_obj, dict) else {})
     van_than = "\n".join(tat_ca_doan)
     van_than_chuan = _chuan_hoa_ten_cq(van_than)
+    tong_so_dieu = len(ds_muc) + (1 if loai == "Quyết định (cá biệt)" and str(truong.get("dieuThiHanh") or "").strip() else 0)
 
     ket_kiem: list[dict] = []
 
@@ -742,6 +876,7 @@ def kiem_than(truong: dict, than_obj: dict) -> list[dict]:
     dv_cq = trich_co_quan(toan_bo_dv)
     dv_cq_set = set(dv_cq.keys())
     dv_ten = trich_ten_nguoi(toan_bo_dv)
+    dv_vd_ct, _ = trich_vien_dan_cau_truc(toan_bo_dv)
 
     nd_ngay_iso, nd_ngay_thang, _nd_nam, nd_sp_ngay = trich_ngay(noi_dung_chinh)
     nd_kh, nd_sp_kh = trich_ky_hieu_vb(noi_dung_chinh)
@@ -750,16 +885,19 @@ def kiem_than(truong: dict, than_obj: dict) -> list[dict]:
 
     th_ngay_iso, th_ngay_thang, _th_nam, th_sp_ngay = trich_ngay(van_than)
     th_kh, th_sp_kh = trich_ky_hieu_vb(van_than)
-    th_so = trich_so(
+    th_vd_ct, th_sp_dieu_noi_bo = trich_vien_dan_cau_truc(
         van_than,
-        th_sp_ngay + th_sp_kh,
-        bo_dieu_noi_bo=(loai == "Quyết định (cá biệt)"),
+        loai=loai,
+        tong_so_dieu=tong_so_dieu,
     )
+    th_so = trich_so(van_than, th_sp_ngay + th_sp_kh + th_sp_dieu_noi_bo)
     th_cq = trich_co_quan(van_than)
     th_cq_set = set(th_cq.keys())
     th_ten = trich_ten_nguoi(van_than)
+    th_vb_pq = trich_ten_vb_phap_quy(van_than)
+    tu_dv_nd = _tap_tu_dau_vao_noi_dung(truong)
 
-    # 1. kiem.than.tu_them: số, ngày, ký hiệu văn bản, tên người, tên cơ quan không có trong đầu vào
+    # 1. kiem.than.tu_them
     tu_them: list[str] = []
     for iso in sorted(th_ngay_iso):
         if iso not in dv_ngay_iso:
@@ -774,11 +912,29 @@ def kiem_than(truong: dict, than_obj: dict) -> list[dict]:
         if so_ch not in dv_so_hop_le:
             tu_them.append(so_goc)
     for ten_ch, ten_goc in th_ten.items():
-        if ten_ch not in dv_ten and ten_ch not in toan_bo_dv.lower():
+        if ten_ch not in dv_ten and ten_ch not in toan_bo_dv_lower:
             tu_them.append(ten_goc)
     for cq_ch, cq_goc in th_cq.items():
         if not _co_quan_khop(cq_ch, dv_cq_set, toan_bo_dv_chuan):
             tu_them.append(cq_goc)
+    # Mục 8 điểm 5: Điều, khoản, điểm không có trong đầu vào (trừ Điều nội bộ chính quyết định)
+    for vd_ch, vd_goc in th_vd_ct.items():
+        if vd_ch not in dv_vd_ct:
+            tu_them.append(vd_goc)
+    # Mục 8 điểm 5: tên Luật, Nghị định, Thông tư, Nghị quyết, Quyết định số không có trong đầu vào
+    for vb_ch, vb_goc in th_vb_pq.items():
+        if vb_ch not in toan_bo_dv_lower:
+            tu_them.append(vb_goc)
+    # Mục 8 điểm 3 & 5: độ phủ từ nội dung < 0,5 và điều hiệu lực/thi hành tự thêm trong Quyết định
+    nhan_muc = "điều" if loai == "Quyết định (cá biệt)" else "mục"
+    co_thi_hanh_trong_nd = bool(_RE_DIEU_THI_HANH_CAM.search(noi_dung_chinh))
+    for idx, doan in enumerate(ds_muc, 1):
+        tu_doan = _tap_tu_noi_dung(doan)
+        do_phu = (len(tu_doan & tu_dv_nd) / len(tu_doan)) if tu_doan else 0.0
+        if do_phu < 0.5:
+            tu_them.append(f"{nhan_muc} {idx} ngoài nội dung đầu vào (độ phủ {do_phu:.2f})")
+        elif loai == "Quyết định (cá biệt)" and not co_thi_hanh_trong_nd and _RE_DIEU_THI_HANH_CAM.search(doan):
+            tu_them.append(f"điều {idx} tự thêm hiệu lực/trách nhiệm thi hành")
 
     if tu_them:
         tu_them_duy_nhat = list(dict.fromkeys(tu_them))
@@ -796,7 +952,6 @@ def kiem_than(truong: dict, than_obj: dict) -> list[dict]:
     bo_sot: list[str] = []
     for iso in sorted(nd_ngay_iso):
         if iso not in th_ngay_iso:
-            # Chấp nhận nếu phần thân ghi dd/mm cùng ngày tháng khi cùng năm văn bản? Không, mất năm vẫn tính sót nếu đầu vào có đủ năm
             bo_sot.append(iso)
     for dm in sorted(nd_ngay_thang):
         if dm not in th_ngay_thang:
@@ -823,16 +978,10 @@ def kiem_than(truong: dict, than_obj: dict) -> list[dict]:
             },
         })
 
-    # 3. kiem.than.trung_y: hai mục giống nhau từ 0,8 trở lên (tập từ)
-    cap_trung: list[tuple[int, int, float]] = []
-    tap_tu_muc = [_tap_tu(m) for m in ds_muc]
-    for i in range(len(ds_muc)):
-        for j in range(i + 1, len(ds_muc)):
-            diem = _jaccard(tap_tu_muc[i], tap_tu_muc[j])
-            if diem >= 0.8:
-                cap_trung.append((i, j, round(diem, 2)))
+    # 3. kiem.than.trung_y: Jaccard >= 0,8, diễn đạt lại mục khác, hoặc nhắc lại trách nhiệm đã giao
+    cap_trung = _tim_cap_trung_y(ds_muc, tu_dv_nd)
     if cap_trung:
-        mo_ta = ", ".join(f"mục {i + 1} và {j + 1} ({d})" for i, j, d in cap_trung[:4])
+        mo_ta = ", ".join(f"{nhan_muc} {i + 1} và {j + 1} ({ly_do})" for i, j, ly_do in cap_trung[:4])
         ket_kiem.append({
             "nhom": "than",
             "ma": "kiem.than.trung_y",
@@ -883,29 +1032,30 @@ def kiem_than(truong: dict, than_obj: dict) -> list[dict]:
     return ket_kiem
 
 
-def bo_muc_trung(loai_van_ban: str, than_obj: dict) -> dict:
-    """Bỏ mục sau khi còn lỗi trung_y (Jaccard >= 0,8) theo mục 5 thiết kế."""
+def bo_muc_trung(loai_van_ban: str, than_obj: dict, truong: dict | None = None) -> dict:
+    """Bỏ mục sau khi còn lỗi trung_y theo mục 5 và mục 8 điểm 6."""
     khoa = "dieu" if loai_van_ban == "Quyết định (cá biệt)" else "muc"
     ds = [str(x).strip() for x in (than_obj.get(khoa) or []) if str(x).strip()]
-    giu: list[str] = []
-    giu_tu: list[set[str]] = []
-    for m in ds:
-        w = _tap_tu(m)
-        if any(_jaccard(w, prev) >= 0.8 for prev in giu_tu):
-            continue
-        giu.append(m)
-        giu_tu.append(w)
+    if truong is not None:
+        tu_dv_nd = _tap_tu_dau_vao_noi_dung(truong)
+        bo_chi_so = {j for _, j, _ in _tim_cap_trung_y(ds, tu_dv_nd)}
+        giu = [m for idx, m in enumerate(ds) if idx not in bo_chi_so]
+    else:
+        giu = []
+        giu_tu: list[set[str]] = []
+        for m in ds:
+            w = _tap_tu(m)
+            if any(_jaccard(w, prev) >= 0.8 for prev in giu_tu):
+                continue
+            giu.append(m)
+            giu_tu.append(w)
     if loai_van_ban == "Quyết định (cá biệt)":
         return {"dieu": giu}
-    return {
-        "mo_dau": str(than_obj.get("mo_dau") or "").strip(),
-        "muc": giu,
-        "ket": str(than_obj.get("ket") or "").strip(),
-    }
+    return {"muc": giu}
 
 
 # ======================================================================================
-# 4. Đường dự phòng nguyen_van: tách nội dung chính thành câu, mỗi câu một mục
+# 4. Đường dự phòng nguyen_van: tách nội dung chính thành câu, mỗi câu một mục/điều
 # ======================================================================================
 _VIET_TAT_CHAM = (
     "TP.", "TS.", "PGS.", "GS.", "ThS.", "BS.", "KS.", "CN.",
@@ -924,11 +1074,9 @@ def tach_cau_nguyen_van(noi_dung_chinh: str) -> list[str]:
         g = re.sub(r"[ \t]+", " ", doan).strip()
         if not g:
             continue
-        # Bỏ gạch đầu dòng hoặc số thứ tự sẵn có
         g = re.sub(r"\A(?:[-–—+•]\s*|\d{1,2}[.)]\s*)", "", g).strip()
         if not g:
             continue
-        # Tạm ẩn dấu chấm của chữ viết tắt để không tách giữa câu
         tam = g
         for idx, vt in enumerate(_VIET_TAT_CHAM):
             tam = tam.replace(vt, f"__VT{idx}__")
@@ -943,19 +1091,14 @@ def tach_cau_nguyen_van(noi_dung_chinh: str) -> list[str]:
 
 
 def dung_than_nguyen_van(truong: dict) -> dict:
-    """Dựng đối tượng phần thân theo đường nguyen_van (mục 5 thiết kế)."""
+    """Dựng đối tượng phần thân theo đường nguyen_van (câu mở đầu và dieuThiHanh do khung.py dựng)."""
     loai = str(truong.get("loaiVanBan") or "").strip()
     cau = tach_cau_nguyen_van(str(truong.get("noiDungChinh") or ""))
     if not cau:
         cau = [str(truong.get("noiDungChinh") or "").strip()]
     if loai == "Quyết định (cá biệt)":
-        dieu = list(cau)
-        if len(dieu) < 2:
-            dieu.append(
-                "Quyết định này có hiệu lực kể từ ngày ký. Thủ trưởng các cơ quan, đơn vị liên quan chịu trách nhiệm thi hành Quyết định này."
-            )
-        return {"dieu": dieu}
-    return {"mo_dau": "", "muc": cau, "ket": ""}
+        return {"dieu": list(cau)}
+    return {"muc": list(cau)}
 
 
 # ======================================================================================
@@ -1051,10 +1194,10 @@ def soan_theo_khung(
         than_hien_tai = dung_than_nguyen_van(truong)
         kiem_hien_tai = kiem_than(truong, than_hien_tai)
     elif any(x.get("ma") == "kiem.than.trung_y" for x in kiem_hien_tai):
-        than_hien_tai = bo_muc_trung(loai, than_hien_tai)
+        than_hien_tai = bo_muc_trung(loai, than_hien_tai, truong)
         kiem_hien_tai = kiem_than(truong, than_hien_tai)
-        # Nếu bỏ trùng xong làm Quyết định còn dưới 2 điều hoặc phát sinh lỗi nặng -> nguyen_van
-        if (loai == "Quyết định (cá biệt)" and len(than_hien_tai.get("dieu") or []) < 2) or _loi_chuyen_nguyen_van(kiem_hien_tai):
+        khoa = "dieu" if loai == "Quyết định (cá biệt)" else "muc"
+        if not (than_hien_tai.get(khoa) or []) or _loi_chuyen_nguyen_van(kiem_hien_tai):
             cach_viet = "nguyen_van"
             than_hien_tai = dung_than_nguyen_van(truong)
             kiem_hien_tai = kiem_than(truong, than_hien_tai)
