@@ -3,7 +3,7 @@ r"""Worker Python cho tiện ích Văn bản hành chính (AI for Boss).
 Chạy độc lập bằng Python đi kèm bộ cài với cờ cách ly:
   python.exe -I -S -X utf8 <goi>\vbhc\aifb\worker.py --goi <goi> --tam <tam>
 
-Bám đúng giao thức JSON từng dòng (giaoThuc: 1) trong GIAO-THUC-WORKER-VBHC.md:
+Bám đúng giao thức JSON từng dòng (giaoThuc: 2) trong THIET-KE-SOAN-KHUNG.md và GIAO-THUC-WORKER-VBHC.md:
 - Thiết lập sys.path, VBHC_TRA_CUU=m11, loi.SOT_BAN='v1.1'.
 - Gắn sys.addaudithook chỉ cho phép kết nối tới 127.0.0.1:<cổng llama-server>.
 - Quản lý llama-server bằng đường dẫn tuyệt đối, khoá API 32 byte, --alias ngẫu nhiên,
@@ -36,7 +36,48 @@ SO_LAN_THU_CONG = 3
 NOI_DUNG_CHINH_TOI_THIEU = 30
 NOI_DUNG_CHINH_TOI_DA = 3000
 DIEU_THI_HANH_TOI_DA = 1000
+CO_QUAN_TOI_DA = 300
+SO_KY_HIEU_TOI_DA = 100
+DIA_DANH_TOI_DA = 120
+TRICH_YEU_TOI_DA = 600
+DON_VI_LUU_TOI_DA = 100
+NGUOI_KY_TOI_DA = 150
+KINH_GUI_TOI_DA_MUC = 30
+CAN_CU_TOI_DA_MUC = 30
+NOI_NHAN_TOI_DA_MUC = 40
+CHUC_VU_KY_TOI_DA_MUC = 6
+MUC_CHUOI_TOI_DA = 600
 LORA_SCALE_MAC_DINH = 0.0
+
+_RE_KY_TU_CAM_DAU_VAO = re.compile(
+    r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\ud800-\udfff\ufffe\uffff\u202a-\u202e\u2066-\u2069\u200e\u200f]"
+)
+_RE_SURROGATE = re.compile(r"[\ud800-\udfff]")
+
+
+class _LoiThongDiep(ValueError):
+    """Ném ra khi kiểu dữ liệu hoặc mã hóa Unicode trên dây không đúng hợp đồng giao thức."""
+
+
+def _chua_surrogate(obj) -> bool:
+    if isinstance(obj, str):
+        return bool(_RE_SURROGATE.search(obj))
+    if isinstance(obj, list):
+        return any(_chua_surrogate(x) for x in obj)
+    if isinstance(obj, dict):
+        return any(_chua_surrogate(k) or _chua_surrogate(v) for k, v in obj.items())
+    return False
+
+
+def _sach_surrogate_obj(obj):
+    """Loại bỏ surrogate cô lập trước khi mã hóa UTF-8 ra stdout để không bao giờ sập worker (R12)."""
+    if isinstance(obj, str):
+        return _RE_SURROGATE.sub("", obj) if _RE_SURROGATE.search(obj) else obj
+    if isinstance(obj, list):
+        return [_sach_surrogate_obj(x) for x in obj]
+    if isinstance(obj, dict):
+        return {_sach_surrogate_obj(k): _sach_surrogate_obj(v) for k, v in obj.items()}
+    return obj
 
 
 class ChanMangError(PermissionError):
@@ -766,7 +807,7 @@ class WorkerVBHC:
         self._hang_viec: queue.Queue[dict | None] = queue.Queue()
 
     def _gui(self, thong_diep: dict) -> None:
-        thong_diep = {"giaoThuc": GIAO_THUC, **thong_diep}
+        thong_diep = _sach_surrogate_obj({"giaoThuc": GIAO_THUC, **thong_diep})
         chuoi = json.dumps(thong_diep, ensure_ascii=False, separators=(",", ":"))
         raw = (chuoi + "\n").encode("utf-8")
         if len(raw) > GIOI_HAN_DONG_BYTE:
@@ -828,10 +869,10 @@ class WorkerVBHC:
             except Exception:
                 self._gui({"loai": "loi", "ma": "worker.thong_diep_khong_hop_le", "thamSo": {}})
                 continue
-            if not isinstance(td, dict) or td.get("giaoThuc") != GIAO_THUC or not isinstance(td.get("loai"), str):
-                job_id = td.get("jobId") if isinstance(td, dict) else None
+            if not isinstance(td, dict) or td.get("giaoThuc") != GIAO_THUC or not isinstance(td.get("loai"), str) or _chua_surrogate(td):
+                job_id = td.get("jobId") if isinstance(td, dict) and isinstance(td.get("jobId"), str) and not _chua_surrogate(td.get("jobId")) else None
                 if job_id:
-                    self._gui_viec(str(job_id), "loi", ma="worker.thong_diep_khong_hop_le", thamSo={})
+                    self._gui_viec(job_id, "loi", ma="worker.thong_diep_khong_hop_le", thamSo={})
                 else:
                     self._gui({"loai": "loi", "ma": "worker.thong_diep_khong_hop_le", "thamSo": {}})
                 continue
@@ -919,28 +960,60 @@ class WorkerVBHC:
         toan_van_cuoi = [""]
         truong_khung: dict | None = None
         try:
-            loai_vb = str(td.get("loaiVanBan") or "").strip()
-            co_quan = str(td.get("coQuan") or "").strip()
-            so_ky_hieu = str(td.get("soKyHieu") or "").strip()
-            ngay_goc = str(td.get("ngay") or "").strip()
-            trich_yeu = str(td.get("trichYeu") or "").strip()
-            dia_danh = str(td.get("diaDanh") or "").strip()
-            noi_dung_chinh = re.sub(r"[ \t]+", " ", str(td.get("noiDungChinh") or "").replace("\r\n", "\n")).strip()
-            dieu_thi_hanh = re.sub(r"[ \t]+", " ", str(td.get("dieuThiHanh") or "").replace("\r\n", "\n")).strip()
-            don_vi_luu = str(td.get("donViLuu") or "").strip()
-            nguoi_ky = str(td.get("nguoiKy") or "").strip()
+            def _lay_chuoi(khoa: str, *, toi_da: int | None = None, cho_xuong_dong: bool = False) -> str:
+                val = td.get(khoa)
+                if val is None:
+                    return ""
+                if not isinstance(val, str):
+                    raise _LoiThongDiep(f"Trường {khoa} phải là chuỗi.")
+                if _RE_KY_TU_CAM_DAU_VAO.search(val):
+                    raise self.loi.TuChoi("Đầu vào chứa ký tự điều khiển hoặc Unicode không hợp lệ.")
+                s = val.replace("\r\n", "\n").replace("\r", "\n")
+                if cho_xuong_dong:
+                    s = re.sub(r"[ \t]+", " ", s).strip()
+                else:
+                    s = re.sub(r"\s+", " ", s).strip()
+                if toi_da is not None and len(s) > toi_da:
+                    raise self.loi.TuChoi(f"Trường {khoa} vượt quá giới hạn {toi_da} ký tự.")
+                return s
 
-            def _chuan_mang(val) -> list[str]:
-                if isinstance(val, list):
-                    return [str(x).strip() for x in val if str(x).strip()]
-                if isinstance(val, str):
-                    return [x.strip() for x in val.splitlines() if x.strip()]
-                return []
+            def _lay_mang(khoa: str, *, toi_da_muc: int, toi_da_chuoi: int = MUC_CHUOI_TOI_DA) -> list[str]:
+                val = td.get(khoa)
+                if val is None:
+                    return []
+                if not isinstance(val, list):
+                    raise _LoiThongDiep(f"Trường {khoa} phải là mảng chuỗi.")
+                ket: list[str] = []
+                for x in val:
+                    if not isinstance(x, str):
+                        raise _LoiThongDiep(f"Phần tử trong {khoa} phải là chuỗi.")
+                    if _RE_KY_TU_CAM_DAU_VAO.search(x):
+                        raise self.loi.TuChoi("Đầu vào chứa ký tự điều khiển hoặc Unicode không hợp lệ.")
+                    g = re.sub(r"\s+", " ", x).strip()
+                    if len(g) > toi_da_chuoi:
+                        raise self.loi.TuChoi(f"Mục trong {khoa} vượt quá giới hạn {toi_da_chuoi} ký tự.")
+                    if g:
+                        ket.append(g)
+                if len(ket) > toi_da_muc:
+                    raise self.loi.TuChoi(f"Số mục trong {khoa} vượt quá giới hạn {toi_da_muc}.")
+                return ket
 
-            kinh_gui = _chuan_mang(td.get("kinhGui"))
-            can_cu = _chuan_mang(td.get("canCu"))
-            noi_nhan = _chuan_mang(td.get("noiNhan"))
-            chuc_vu_ky = _chuan_mang(td.get("chucVuKy"))
+            loai_vb = _lay_chuoi("loaiVanBan", toi_da=100)
+            co_quan = _lay_chuoi("coQuan", toi_da=CO_QUAN_TOI_DA, cho_xuong_dong=True)
+            co_quan_chu_quan = _lay_chuoi("coQuanChuQuan", toi_da=CO_QUAN_TOI_DA)
+            so_ky_hieu = _lay_chuoi("soKyHieu", toi_da=SO_KY_HIEU_TOI_DA)
+            ngay_goc = _lay_chuoi("ngay", toi_da=40)
+            trich_yeu = _lay_chuoi("trichYeu", toi_da=TRICH_YEU_TOI_DA)
+            dia_danh = _lay_chuoi("diaDanh", toi_da=DIA_DANH_TOI_DA)
+            noi_dung_chinh = _lay_chuoi("noiDungChinh", cho_xuong_dong=True)
+            dieu_thi_hanh = _lay_chuoi("dieuThiHanh", cho_xuong_dong=True)
+            don_vi_luu = _lay_chuoi("donViLuu", toi_da=DON_VI_LUU_TOI_DA)
+            nguoi_ky = _lay_chuoi("nguoiKy", toi_da=NGUOI_KY_TOI_DA)
+
+            kinh_gui = _lay_mang("kinhGui", toi_da_muc=KINH_GUI_TOI_DA_MUC)
+            can_cu = _lay_mang("canCu", toi_da_muc=CAN_CU_TOI_DA_MUC)
+            noi_nhan = _lay_mang("noiNhan", toi_da_muc=NOI_NHAN_TOI_DA_MUC)
+            chuc_vu_ky = _lay_mang("chucVuKy", toi_da_muc=CHUC_VU_KY_TOI_DA_MUC, toi_da_chuoi=150)
 
             if not ngay_goc:
                 raise self.loi.TuChoi('Thiếu trường "Ngày ban hành".')
@@ -957,7 +1030,7 @@ class WorkerVBHC:
                 raise self.loi.TuChoi('Thiếu trường "Kính gửi".')
             if loai_vb == "Quyết định (cá biệt)" and not can_cu:
                 raise self.loi.TuChoi('Thiếu trường "Căn cứ".')
-            if loai_vb == "Quyết định (cá biệt)" and not dieu_thi_hanh:
+            if loai_vb == "Quyết định (cá biệt)" and not self.khung.lam_sach_dieu_thi_hanh(dieu_thi_hanh):
                 raise self.loi.TuChoi('Thiếu trường "Điều thi hành".')
             if loai_vb == "Quyết định (cá biệt)" and len(dieu_thi_hanh) > DIEU_THI_HANH_TOI_DA:
                 raise self.loi.TuChoi(f"Điều thi hành dài quá {DIEU_THI_HANH_TOI_DA} ký tự.")
@@ -978,7 +1051,9 @@ class WorkerVBHC:
 
             truong_khung = {
                 "loaiVanBan": truong_5[0],
-                "coQuan": truong_5[1],
+                # Giữ nguyên xuống dòng trong coQuan nếu người dùng nhập cơ quan chủ quản theo dòng (R15 KT2)
+                "coQuan": co_quan if "\n" in co_quan else truong_5[1],
+                "coQuanChuQuan": co_quan_chu_quan,
                 "soKyHieu": truong_5[2],
                 "ngay": ngay_goc,
                 "diaDanh": dia_danh,
@@ -1003,14 +1078,18 @@ class WorkerVBHC:
 
             def goi_sinh(prompt: str, schema: dict, scale: float | None, tien_do=None):
                 self._kiem_dung(job_id, toan_van_cuoi[0])
-                return self.may.sinh_json(
-                    self.than.HE_SOAN_THAN,
-                    prompt,
-                    schema,
-                    max_tokens=1600,
-                    lora_scale=scale,
-                    tien_do=tien_do,
-                )
+                try:
+                    return self.may.sinh_json(
+                        self.than.HE_SOAN_THAN,
+                        prompt,
+                        schema,
+                        max_tokens=1600,
+                        lora_scale=scale,
+                        tien_do=tien_do,
+                    )
+                except self.may_llama.LoiPhanHoiStream:
+                    # R08: SSE JSON hỏng hoặc EOF sớm đi qua nhánh sinh lại -> dự phòng nguyên văn
+                    return "", {"giay_chu_dau": None, "giay_xong": 0.0, "loi_stream": True}
 
             kq_khung = self.than.soan_theo_khung(
                 truong_khung,
@@ -1019,6 +1098,8 @@ class WorkerVBHC:
                 tien_do=tien_do,
             )
             ban_nhap_sinh = str(kq_khung.get("vanBan") or toan_van_cuoi[0])
+            # R09: cập nhật bản hoàn chỉnh mới nhất trước pha hậu kiểm để Dừng không trả bản stream cũ
+            toan_van_cuoi[0] = ban_nhap_sinh
             # Kiểm cờ dừng ở ranh giới trước pha hậu kiểm (N05)
             self._kiem_dung(job_id, ban_nhap_sinh)
 
@@ -1041,8 +1122,14 @@ class WorkerVBHC:
             if kq_khung.get("cachViet") == "nguyen_van":
                 canh_bao.append({"ma": "canh_bao.dung_nguyen_van", "thamSo": {}})
 
-            # Kiểm cờ dừng lần cuối ngay trước khi gửi kết quả (N05)
-            self._kiem_dung(job_id, ban_nhap_sinh)
+            # R09 / N05: chốt nguyên tử ranh giới Dừng/hoàn tất ngay trước khi gửi ket_qua_soan
+            with self._khoa_viec:
+                if self._co_thoat.is_set() or self.may.co_dung.is_set() or job_id in self._tap_dung:
+                    raise self.may_llama.DaDung(ban_nhap_sinh)
+                if self._job_hien_tai == job_id:
+                    self._job_hien_tai = None
+                self._tap_dung.discard(job_id)
+
             self._gui_viec(
                 job_id,
                 "ket_qua_soan",
@@ -1054,14 +1141,19 @@ class WorkerVBHC:
             )
         except self.may_llama.DaDung as e:
             if not self._co_thoat.is_set():
-                van = toan_van_cuoi[0]
-                if not van and e.toan_van:
+                # R09: ưu tiên e.toan_van mới nhất (đã dựng khung hoặc đang stream) thay vì ảnh chụp stream cũ
+                van = ""
+                if e.toan_van:
                     if truong_khung is not None and e.toan_van.lstrip().startswith("{"):
                         than_do = self.than.doc_json_do(e.toan_van, truong_khung["loaiVanBan"])
                         van = self.khung.dung_van_ban(truong_khung, than_do, dang_sinh=True)
                     else:
                         van = e.toan_van
+                if not van:
+                    van = toan_van_cuoi[0]
                 self._gui_viec(job_id, "da_dung", toanVan=van)
+        except _LoiThongDiep:
+            self._gui_viec(job_id, "loi", ma="worker.thong_diep_khong_hop_le", thamSo={})
         except self.loi.TuChoi as e:
             ma_tc, tham_so = self.ma.ma_tu_choi(str(e), td)
             self._gui_viec(job_id, "tu_choi", ma=ma_tc, thamSo=tham_so)

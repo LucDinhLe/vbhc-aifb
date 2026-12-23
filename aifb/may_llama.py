@@ -21,7 +21,10 @@ import unicodedata
 
 HAN_SOCKET = 0.25             # hạn đọc/ghi và mỗi lần thử mở kết nối (giây)
 HAN_KET_NOI = 5.0             # tổng hạn thử mở kết nối (giây)
-HAN_KHONG_TIEN_TRIEN = 120.0  # hạn tối đa không nhận thêm byte từ llama-server (giây)
+HAN_KHONG_TIEN_TRIEN = 120.0  # hạn tối đa không nhận thêm dữ liệu/token hữu ích từ llama-server (giây)
+HAN_TONG_MAC_DINH = 600.0     # hạn tổng cho một lần gọi sinh/trích (giây)
+GIOI_HAN_DONG_SSE = 1_048_576 # 1 MiB tối đa cho một dòng SSE
+GIOI_HAN_TONG_BYTE_SSE = 4 * 1024 * 1024  # 4 MiB tối đa cho một luồng SSE
 
 
 class DaDung(Exception):
@@ -33,13 +36,22 @@ class DaDung(Exception):
 
 
 class QuaHanStream(TimeoutError):
-    """Ném ra khi luồng HTTP/SSE không gửi hoặc nhận thêm byte trong hạn không tiến triển."""
+    """Ném ra khi luồng HTTP/SSE không gửi/nhận token hữu ích trong hạn hoặc quá hạn tổng."""
+
+
+class LoiPhanHoiStream(RuntimeError):
+    """Ném ra khi luồng SSE trả JSON hỏng, kết thúc sớm trước stop/[DONE] hoặc vượt giới hạn byte."""
 
 
 class _BoDemHan:
-    """Bộ đếm hạn không tiến triển: đặt lại mốc mỗi khi gửi hoặc nhận được dữ liệu thật."""
+    """Bộ đếm hạn không tiến triển kèm trần tuyệt đối tùy chọn (R10)."""
 
-    def __init__(self, khoang: float | None = None, han_tong: float | None = None) -> None:
+    def __init__(
+        self,
+        khoang: float | None = None,
+        han_tong: float | None = None,
+        han_tuyet_doi: float | None = None,
+    ) -> None:
         if khoang is not None:
             self.khoang: float | None = max(0.0, float(khoang))
             self.moc: float | None = time.monotonic() + self.khoang
@@ -49,17 +61,36 @@ class _BoDemHan:
         else:
             self.khoang = None
             self.moc = None
+        self.han_tuyet_doi: float | None = float(han_tuyet_doi) if han_tuyet_doi is not None else None
 
     def dat_lai(self) -> None:
         if self.khoang is not None:
             self.moc = time.monotonic() + self.khoang
 
     def da_het(self) -> bool:
-        return self.moc is not None and time.monotonic() >= self.moc
+        now = time.monotonic()
+        if self.han_tuyet_doi is not None and now >= self.han_tuyet_doi:
+            return True
+        return self.moc is not None and now >= self.moc
+
+
+_RE_DAU_VAI_QWEN = re.compile(r"<\|[^|\n]{0,40}\|>")
+_RE_THE_THINK = re.compile(r"</?think>", re.I)
+
+
+def _vo_hieu_dau_vai(s: str) -> str:
+    """Vô hiệu hóa thẻ chuyển vai Qwen3 trong đầu vào người dùng để chống prompt injection (R06)."""
+    if "<|" not in s and "|>" not in s and "think>" not in s.lower():
+        return s
+    t = _RE_DAU_VAI_QWEN.sub(lambda m: m.group(0).replace("<|", "< |").replace("|>", "| >"), s)
+    t = t.replace("<|", "< |").replace("|>", "| >")
+    t = _RE_THE_THINK.sub(lambda m: m.group(0).replace("<", "< ").replace(">", " >"), t)
+    return t
 
 
 def mau_qwen3(he: str, de: str) -> str:
-    return (f"<|im_start|>system\n{he}<|im_end|>\n<|im_start|>user\n{de}<|im_end|>\n"
+    de_an_toan = _vo_hieu_dau_vai(de or "")
+    return (f"<|im_start|>system\n{he}<|im_end|>\n<|im_start|>user\n{de_an_toan}<|im_end|>\n"
             "<|im_start|>assistant\n<think>\n\n</think>\n\n")
 
 
@@ -357,16 +388,29 @@ class _PhienHttp:
         self._da_doc += len(manh)
         return True
 
-    def doc_dong(self, han_tong: float | None = None, *, han_khong_tien_trien: float | None = None) -> bytes:
-        """Đọc một dòng kết thúc bằng \\n (hoặc phần còn lại tới EOF), đặt lại hạn sau mỗi mảnh nhận được."""
-        bo_han = _BoDemHan(khoang=han_khong_tien_trien, han_tong=han_tong)
+    def doc_dong(
+        self,
+        han_tong: float | None = None,
+        *,
+        han_khong_tien_trien: float | None = None,
+        han_tuyet_doi: float | None = None,
+        gioi_han_dong: int | None = None,
+    ) -> bytes:
+        """Đọc một dòng kết thúc bằng \\n (hoặc phần còn lại tới EOF), có hỗ trợ trần thời gian và trần byte."""
+        bo_han = _BoDemHan(khoang=han_khong_tien_trien, han_tong=han_tong, han_tuyet_doi=han_tuyet_doi)
         while True:
             self._kiem_dung()
+            if bo_han.da_het():
+                raise QuaHanStream("Hết hạn đọc dòng dữ liệu từ llama-server.")
             idx = self._than_buf.find(b"\n")
             if idx != -1:
+                if gioi_han_dong is not None and idx + 1 > gioi_han_dong:
+                    raise LoiPhanHoiStream("Dòng SSE vượt quá giới hạn kích thước.")
                 dong = bytes(self._than_buf[:idx + 1])
                 del self._than_buf[:idx + 1]
                 return dong
+            if gioi_han_dong is not None and len(self._than_buf) > gioi_han_dong:
+                raise LoiPhanHoiStream("Dòng SSE vượt quá giới hạn kích thước.")
             if not self._nap_than(bo_han):
                 if self._than_buf:
                     dong = bytes(self._than_buf)
@@ -397,6 +441,7 @@ def tao_lop(loi):
             han_socket: float = HAN_SOCKET,
             han_ket_noi: float = HAN_KET_NOI,
             han_khong_tien_trien: float = HAN_KHONG_TIEN_TRIEN,
+            han_tong: float = HAN_TONG_MAC_DINH,
         ):
             loi.Loi.__init__(self)
             self.may_chu, self.cong, self.khoa = may_chu, cong, khoa
@@ -404,6 +449,7 @@ def tao_lop(loi):
             self.han_socket = han_socket
             self.han_ket_noi = han_ket_noi
             self.han_khong_tien_trien = max(0.25, float(han_khong_tien_trien))
+            self.han_tong = max(self.han_khong_tien_trien, float(han_tong))
             self._khoa_sock = threading.Lock()
             self._sock_hien_tai: socket.socket | None = None
             self.do: list[dict] = []   # số đo từng lần gọi mô hình
@@ -485,22 +531,44 @@ def tao_lop(loi):
                 if phien.status != 200:
                     noi_loi = phien.doc_het(gioi_han=4096, han_khong_tien_trien=self.han_khong_tien_trien)
                     raise RuntimeError(f"llama-server /completion trả {phien.status}: {noi_loi[:300]!r}")
+                moc_tong = time.monotonic() + self.han_tong
+                moc_token = time.monotonic() + self.han_khong_tien_trien
+                tong_byte = 0
                 while True:
-                    dong = phien.doc_dong(han_khong_tien_trien=self.han_khong_tien_trien)
+                    han_tran = min(moc_tong, moc_token)
+                    dong = phien.doc_dong(
+                        han_khong_tien_trien=self.han_khong_tien_trien,
+                        han_tuyet_doi=han_tran,
+                        gioi_han_dong=GIOI_HAN_DONG_SSE,
+                    )
                     if not dong:
                         break
+                    tong_byte += len(dong)
+                    if tong_byte > GIOI_HAN_TONG_BYTE_SSE:
+                        raise LoiPhanHoiStream("Luồng SSE vượt quá giới hạn tổng byte.")
                     dong = dong.strip()
                     if not dong.startswith(b"data:"):
+                        if time.monotonic() >= min(moc_tong, moc_token):
+                            raise QuaHanStream("Hết hạn chờ token hữu ích từ llama-server.")
                         continue
                     phan = dong[5:].strip()
                     if not phan or phan == b"[DONE]":
                         break
-                    d = json.loads(phan)
+                    try:
+                        d = json.loads(phan)
+                    except (json.JSONDecodeError, ValueError) as e:
+                        raise LoiPhanHoiStream("Dòng SSE chứa JSON không hợp lệ.") from e
+                    if not isinstance(d, dict):
+                        raise LoiPhanHoiStream("Dòng SSE không phải đối tượng JSON.")
                     if "error" in d:
                         raise RuntimeError(f"llama-server báo lỗi: {d['error']}")
                     chu = d.get("content", "")
-                    if chu and dau is None:
-                        dau = time.time() - t0
+                    if not isinstance(chu, str):
+                        raise LoiPhanHoiStream("Trường content trong SSE không phải chuỗi.")
+                    if chu:
+                        moc_token = time.monotonic() + self.han_khong_tien_trien
+                        if dau is None:
+                            dau = time.time() - t0
                     tl += chu
                     if tien_do and chu and time.time() - lan > 0.3:
                         tien_do(tien_to + tl)
@@ -515,6 +583,8 @@ def tao_lop(loi):
                     if d.get("stop"):
                         thoi = d.get("timings") or {}
                         break
+                    if not chu and time.monotonic() >= min(moc_tong, moc_token):
+                        raise QuaHanStream("Hết hạn chờ token hữu ích từ llama-server.")
             except DaDung:
                 if tien_do and tl:
                     try:
@@ -566,29 +636,65 @@ def tao_lop(loi):
                 if phien.status != 200:
                     noi_loi = phien.doc_het(gioi_han=4096, han_khong_tien_trien=self.han_khong_tien_trien)
                     raise RuntimeError(f"llama-server /completion trả {phien.status}: {noi_loi[:300]!r}")
+                moc_tong = time.monotonic() + self.han_tong
+                moc_token = time.monotonic() + self.han_khong_tien_trien
+                tong_byte = 0
+                da_ket_thuc = False
+                da_gui_len = 0
                 while True:
-                    dong = phien.doc_dong(han_khong_tien_trien=self.han_khong_tien_trien)
+                    han_tran = min(moc_tong, moc_token)
+                    dong = phien.doc_dong(
+                        han_khong_tien_trien=self.han_khong_tien_trien,
+                        han_tuyet_doi=han_tran,
+                        gioi_han_dong=GIOI_HAN_DONG_SSE,
+                    )
                     if not dong:
                         break
+                    tong_byte += len(dong)
+                    if tong_byte > GIOI_HAN_TONG_BYTE_SSE:
+                        raise LoiPhanHoiStream("Luồng SSE vượt quá giới hạn tổng byte.")
                     dong = dong.strip()
                     if not dong.startswith(b"data:"):
+                        if time.monotonic() >= min(moc_tong, moc_token):
+                            raise QuaHanStream("Hết hạn chờ token hữu ích từ llama-server.")
                         continue
                     phan = dong[5:].strip()
-                    if not phan or phan == b"[DONE]":
+                    if not phan:
+                        continue
+                    if phan == b"[DONE]":
+                        da_ket_thuc = True
                         break
-                    d = json.loads(phan)
+                    try:
+                        d = json.loads(phan)
+                    except (json.JSONDecodeError, ValueError) as e:
+                        raise LoiPhanHoiStream("Dòng SSE chứa JSON không hợp lệ.") from e
+                    if not isinstance(d, dict):
+                        raise LoiPhanHoiStream("Dòng SSE không phải đối tượng JSON.")
                     if "error" in d:
                         raise RuntimeError(f"llama-server báo lỗi: {d['error']}")
                     chu = d.get("content", "")
-                    if chu and dau is None:
-                        dau = time.monotonic() - t0
+                    if not isinstance(chu, str):
+                        raise LoiPhanHoiStream("Trường content trong SSE không phải chuỗi.")
+                    if chu:
+                        moc_token = time.monotonic() + self.han_khong_tien_trien
+                        if dau is None:
+                            dau = time.monotonic() - t0
                     tl += chu
                     if tien_do and chu and time.monotonic() - lan > 0.25:
                         tien_do(tl)
+                        da_gui_len = len(tl)
                         lan = time.monotonic()
                     if d.get("stop"):
+                        da_ket_thuc = True
                         thoi = d.get("timings") or {}
+                        if tien_do and len(tl) > da_gui_len:
+                            tien_do(tl)
+                            da_gui_len = len(tl)
                         break
+                    if not chu and time.monotonic() >= min(moc_tong, moc_token):
+                        raise QuaHanStream("Hết hạn chờ token hữu ích từ llama-server.")
+                if not da_ket_thuc:
+                    raise LoiPhanHoiStream("Luồng SSE kết thúc sớm trước khi nhận stop/[DONE].")
             except DaDung:
                 if tien_do and tl:
                     try:
@@ -634,23 +740,48 @@ def tao_lop(loi):
                 if phien.status != 200:
                     noi_loi = phien.doc_het(gioi_han=4096, han_khong_tien_trien=self.han_khong_tien_trien)
                     raise RuntimeError(f"llama-server /completion trả {phien.status}: {noi_loi[:300]!r}")
+                moc_tong = time.monotonic() + self.han_tong
+                moc_token = time.monotonic() + self.han_khong_tien_trien
+                tong_byte = 0
                 while True:
-                    dong = phien.doc_dong(han_khong_tien_trien=self.han_khong_tien_trien)
+                    han_tran = min(moc_tong, moc_token)
+                    dong = phien.doc_dong(
+                        han_khong_tien_trien=self.han_khong_tien_trien,
+                        han_tuyet_doi=han_tran,
+                        gioi_han_dong=GIOI_HAN_DONG_SSE,
+                    )
                     if not dong:
                         break
+                    tong_byte += len(dong)
+                    if tong_byte > GIOI_HAN_TONG_BYTE_SSE:
+                        raise LoiPhanHoiStream("Luồng SSE vượt quá giới hạn tổng byte.")
                     dong = dong.strip()
                     if not dong.startswith(b"data:"):
+                        if time.monotonic() >= min(moc_tong, moc_token):
+                            raise QuaHanStream("Hết hạn chờ token hữu ích từ llama-server.")
                         continue
                     phan = dong[5:].strip()
                     if not phan or phan == b"[DONE]":
                         break
-                    d = json.loads(phan)
+                    try:
+                        d = json.loads(phan)
+                    except (json.JSONDecodeError, ValueError) as e:
+                        raise LoiPhanHoiStream("Dòng SSE chứa JSON không hợp lệ.") from e
+                    if not isinstance(d, dict):
+                        raise LoiPhanHoiStream("Dòng SSE không phải đối tượng JSON.")
                     if "error" in d:
                         raise RuntimeError(f"llama-server báo lỗi: {d['error']}")
-                    tho += d.get("content", "")
+                    chu = d.get("content", "")
+                    if not isinstance(chu, str):
+                        raise LoiPhanHoiStream("Trường content trong SSE không phải chuỗi.")
+                    if chu:
+                        moc_token = time.monotonic() + self.han_khong_tien_trien
+                    tho += chu
                     if d.get("stop"):
                         thoi = d.get("timings") or {}
                         break
+                    if not chu and time.monotonic() >= min(moc_tong, moc_token):
+                        raise QuaHanStream("Hết hạn chờ token hữu ích từ llama-server.")
             except DaDung:
                 raise DaDung(tho) from None
             finally:

@@ -11,9 +11,14 @@ from xml.sax.saxutils import escape
 TEN_LOAI = ('QUYẾT ĐỊNH', 'THÔNG BÁO', 'CÔNG ĐIỆN', 'CHỈ THỊ', 'KẾ HOẠCH', 'BÁO CÁO', 'TỜ TRÌNH', 'NGHỊ QUYẾT', 'QUY CHẾ', 'QUY ĐỊNH', 'HƯỚNG DẪN', 'CHƯƠNG TRÌNH', 'BIÊN BẢN', 'GIẤY MỜI')
 CM = 567   # 1 cm tính bằng twip
 
+_RE_XML_CAM = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]')
+
+def _sach_xml(chu):
+    return _RE_XML_CAM.sub('', str(chu or ''))
+
 def _r(chu, co=14, dam=False, nghieng=False, gach=False):
     p = f'<w:sz w:val="{co * 2}"/><w:szCs w:val="{co * 2}"/>' + ('<w:b/><w:bCs/>' if dam else '') + ('<w:i/><w:iCs/>' if nghieng else '') + ('<w:u w:val="single"/>' if gach else '')
-    return f'<w:r><w:rPr>{p}</w:rPr><w:t xml:space="preserve">{escape(chu)}</w:t></w:r>'
+    return f'<w:r><w:rPr>{p}</w:rPr><w:t xml:space="preserve">{escape(_sach_xml(chu))}</w:t></w:r>'
 
 def _p(runs, can='both', thut=0, sau=6, truoc=0, dong=None):
     pp = f'<w:jc w:val="{can}"/>' + f'<w:spacing w:before="{truoc * 20}" w:after="{sau * 20}"' + (f' w:line="{dong}" w:lineRule="auto"' if dong else '') + '/>' + (f'<w:ind w:firstLine="{thut}"/>' if thut else '')
@@ -193,7 +198,7 @@ def tao_khoi(khoi, loai=''):
             cq = b.get('cq') or []
             trai = ''.join(_p2([_r(S(x.get('chu')), 12, dam=bool(x.get('dam')))], 'center', sau=0, dong=240) for x in cq)
             trai += _ke(L, max([_rong(S(x.get('chu')), 12, True) for x in cq if x.get('dam')] or [_rong(S(x.get('chu')), 12) for x in cq] or [0]))   # theo dòng tên cơ quan ban hành
-            phai = _p2([_r(S(b.get('qh')), 12, dam=True)], 'center', sau=0, dong=240) + _p2([_r(S(b.get('tn')), 13, dam=True, gach=True)], 'center', sau=0, dong=240)
+            phai = _p2([_r(S(b.get('qh')), 12, dam=True)], 'center', sau=0, dong=240) + _p2([_r(S(b.get('tn')), 13, dam=True)], 'center', sau=0, dong=240) + _ke(R, _rong(S(b.get('tn')), 13, True), ty=1.0)
             trai2 = _p2([_r(S(b.get('so')), 13)], 'center', sau=0, truoc=6, dong=240)
             if b.get('vv'): trai2 += _p2([_r(S(b.get('vv')), 12)], 'center', sau=0, truoc=6, dong=240)
             if b.get('khan'): trai2 += ('<w:p><w:pPr><w:pBdr>' + ''.join(f'<w:{k} w:val="single" w:sz="6" w:space="1" w:color="000000"/>' for k in ('top', 'left', 'bottom', 'right'))
@@ -258,10 +263,11 @@ def tao_khoi(khoi, loai=''):
     return b.getvalue()
 
 def kiem_khoi(khoi):
-    """Chặn cây khối hỏng hoặc quá lớn trước khi dựng (đầu vào đến từ trình duyệt)."""
+    """Chặn cây khối hỏng, quá lớn hoặc chứa ký tự cấm XML 1.0 trước khi dựng (đầu vào đến từ trình duyệt)."""
     if not isinstance(khoi, list) or not khoi or len(khoi) > 3000: return False
     VAI = {'dau', 'doan_trai', 'ten_loai', 'trich_yeu', 'chu_the', 'menh_lenh', 'muc', 'pl_tieu', 'can_cu', 'dieu', 'kinh_gui', 'dien', 'cuoi', 'doan', 'pl_dau', 'muc_la_ma'}
-    return all(isinstance(b, dict) and b.get('vai') in VAI for b in khoi)
+    if not all(isinstance(b, dict) and b.get('vai') in VAI for b in khoi): return False
+    return not bool(_RE_XML_CAM.search(chu_cua_khoi(khoi)))
 
 def chu_cua_khoi(khoi):
     """Toàn bộ chữ trong cây khối (để đối chiếu với văn bản nguồn)."""
